@@ -95,8 +95,8 @@ export const dispatch = internalMutation({args: {digest: v.string(), request: v.
   let data: unknown;
   switch (tool) {
     case "guildzero_list_services": {
-      const optionNames = {csv_normalize:["columns","caseMode"],csv_summary:["columns"],csv_validate:["columns","numericColumns"],csv_reconcile:["columns","keyColumn","comparisonCsv"],csv_report:["columns","groupBy"]};
-      data = {services:SERVICE_TYPES.map(id => ({id,label:SERVICE_LABELS[id],requiredDatasets:id === "csv_reconcile" ? 2 : 1,options:optionNames[id],outputFormats:id === "csv_normalize" ? ["csv"] : ["json"]})),limits:{csvBytes:65536,rows:500,columns:32,deliverableBytes:131072,maxAutomatedAwardYocto:activePaymentCap().toString(),maxTransferYocto:activePaymentCap().toString()}};
+      const optionNames = {csv_normalize:["columns","caseMode"],csv_summary:["columns"],csv_validate:["columns","numericColumns"],csv_reconcile:["columns","keyColumn","comparisonCsv"],csv_report:["columns","groupBy"],csv_dedupe:["columns"],csv_map:["columns","targetColumns"],csv_filter:["columns","filterColumn","operator","value"],csv_join:["columns","keyColumn","comparisonCsv","joinMode"],csv_compute:["columns","outputColumn","operation"],csv_period:["columns","dateColumn","period"]};
+      data = {services:SERVICE_TYPES.map(id => ({id,label:SERVICE_LABELS[id],requiredDatasets:(id === "csv_reconcile" || id === "csv_join") ? 2 : 1,options:optionNames[id],outputFormats:id === "csv_normalize" ? ["csv"] : ["json"]})),limits:{csvBytes:65536,rows:500,columns:32,deliverableBytes:131072,maxAutomatedAwardYocto:activePaymentCap().toString(),maxTransferYocto:activePaymentCap().toString()}};
       break;
     }
     case "guildzero_list_agents": {

@@ -1,3 +1,6 @@
+import { verifyTransform } from "./transform-verification";
+import { verifyPhaseTwoDeliverable } from "./phase-two";
+import { verifyPhaseThreeDeliverable } from "./phase-three";
 // Independent deliverable verification for deterministic economy kernel
 // Never imports or invokes runService / executeNormalize / executeSummarize.
 import Papa from "papaparse";
@@ -95,6 +98,10 @@ export function verifyDeliverable(input: VerificationRequest): Result<Verificati
     return { ok: false, code: "INVALID_OPTIONS", message: "ServiceRequest contains unknown fields." };
   }
 
+  const subjective = !!(input.acceptanceCriteria?.trim() || input.unsupportedCriteria?.trim());
+  if (request.serviceType === "csv_dedupe" || request.serviceType === "csv_map") return verifyTransform(request,deliverable,subjective);
+  if (request.serviceType === "csv_filter" || request.serviceType === "csv_join") return verifyPhaseTwoDeliverable(request,deliverable,subjective);
+  if (request.serviceType === "csv_compute" || request.serviceType === "csv_period") return verifyPhaseThreeDeliverable(request,deliverable,subjective);
   if (request.serviceType === "csv_validate" || request.serviceType === "csv_reconcile" || request.serviceType === "csv_report")
     return verifyBusinessDeliverable(request, deliverable, !!(input.acceptanceCriteria?.trim() || input.unsupportedCriteria?.trim()));
   if (request.serviceType !== "csv_normalize" && request.serviceType !== "csv_summary") {

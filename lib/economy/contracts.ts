@@ -1,3 +1,5 @@
+import { validatePhaseTwoOptions } from "./phase-two";
+import { validatePhaseThreeOptions } from "./phase-three";
 import type { ServiceType } from "../missions";
 import type { Result, ServiceOptions } from "./types";
 import { SERVICE_TYPES } from "../services";
@@ -15,9 +17,11 @@ export function validateServiceOptions(
   if (!options || typeof options !== "object" || Array.isArray(options))
     return { ok: false, code: "INVALID_OPTIONS", message: "Processing options must be an object." };
   const value = options as Record<string, unknown>;
+  if (serviceType === "csv_filter" || serviceType === "csv_join") return validatePhaseTwoOptions(serviceType,options,headers);
+  if (serviceType === "csv_compute" || serviceType === "csv_period") return validatePhaseThreeOptions(serviceType,options,headers);
   if (!SERVICE_TYPES.includes(serviceType))
     return { ok: false, code: "INVALID_OPTIONS", message: "Unsupported service template." };
-  const extras: Record<ServiceType, string[]> = { csv_normalize: ["caseMode"], csv_summary: [], csv_validate: ["numericColumns"], csv_reconcile: ["keyColumn", "comparisonCsv"], csv_report: ["groupBy"] };
+  const extras: Partial<Record<ServiceType, string[]>> = { csv_map:["targetColumns"], csv_dedupe:[], csv_normalize: ["caseMode"], csv_summary: [], csv_validate: ["numericColumns"], csv_reconcile: ["keyColumn", "comparisonCsv"], csv_report: ["groupBy"] };
   const allowed = ["columns", ...(extras[serviceType] ?? [])];
   if (
     Object.keys(value).some((key) => !allowed.includes(key)) ||
@@ -29,6 +33,12 @@ export function validateServiceOptions(
       columns.some((column) => typeof column !== "string" || !column.trim() || column.length > 100 || !headers.includes(column)) ||
       new Set(columns).size !== columns.length)
     return { ok: false, code: strictColumnCode ? "INVALID_COLUMNS" : "INVALID_OPTIONS", message: "Select 1–32 unique column names from the input CSV." };
+  if (serviceType === "csv_map") {
+    const targets = value.targetColumns;
+    if (!Array.isArray(targets) || targets.length !== columns.length || targets.some(t=>typeof t !== "string" || !t.trim() || t.length > 100) || new Set(targets).size !== targets.length)
+      return {ok:false,code:"INVALID_OPTIONS",message:"Provide one unique nonblank target name (up to 100 characters) for each selected column."};
+    return {ok:true,value:{columns:[...columns],targetColumns:[...targets]}};
+  }
   if (serviceType === "csv_validate") {
     const numeric = value.numericColumns;
     if (!Array.isArray(numeric) || numeric.some(c => typeof c !== "string" || !columns.includes(c)) || new Set(numeric).size !== numeric.length)

@@ -1,4 +1,5 @@
 "use client";
+import { ExpansionControls, type ExpansionDraft } from "./expansion-controls";
 import { useMemo, useRef, useState } from "react";
 import { useUnsavedMission } from "@/components/use-unsaved-mission";
 import { DatasetPreview } from "@/components/dataset-preview";
@@ -51,10 +52,19 @@ export function MissionForm({
     groupBy: initial?.options && "groupBy" in initial.options ? initial.options.groupBy : "",
     comparisonCsv: initial?.options && "comparisonCsv" in initial.options ? initial.options.comparisonCsv : "",
   }));
+  const [expansion, setExpansion] = useState<ExpansionDraft>(() => {
+    const o = (initial?.options ?? {}) as Partial<ExpansionDraft>;
+    return { targetColumns:o.targetColumns??[], filterColumn:o.filterColumn??"",operator:o.operator??"eq",value:o.value??"",joinMode:o.joinMode??"inner",outputColumn:o.outputColumn??"computed_value",operation:o.operation??"add",dateColumn:o.dateColumn??"",period:o.period??"month" };
+  });
   const processingOptions: ServiceOptions = serviceType === "csv_normalize" ? { columns: selectedColumns, caseMode }
     : serviceType === "csv_validate" ? { columns: selectedColumns, numericColumns: business.numericColumns.filter(c => selectedColumns.includes(c)) }
     : serviceType === "csv_report" ? { columns: selectedColumns, groupBy: business.groupBy }
     : serviceType === "csv_reconcile" ? { columns: selectedColumns, keyColumn: business.keyColumn, comparisonCsv: business.comparisonCsv }
+    : serviceType === "csv_map" ? { columns:selectedColumns,targetColumns:selectedColumns.map((c,i)=>expansion.targetColumns[i]??c) }
+    : serviceType === "csv_filter" ? {columns:selectedColumns,filterColumn:expansion.filterColumn,operator:expansion.operator,value:expansion.value}
+    : serviceType === "csv_join" ? {columns:selectedColumns,keyColumn:business.keyColumn,comparisonCsv:business.comparisonCsv,joinMode:expansion.joinMode}
+    : serviceType === "csv_compute" ? {columns:selectedColumns,outputColumn:expansion.outputColumn,operation:expansion.operation}
+    : serviceType === "csv_period" ? {columns:selectedColumns,dateColumn:expansion.dateColumn,period:expansion.period}
     : { columns: selectedColumns };
   const [readingFile, setReadingFile] = useState(false);
   const [fileName, setFileName] = useState("");
@@ -79,7 +89,7 @@ export function MissionForm({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const snapshot = JSON.stringify({ title, budget, criteria, caseMode, cleanFirst, humanReview, csv, serviceType, selectedColumns, deadline, business });
+  const snapshot = JSON.stringify({ title, budget, criteria, caseMode, cleanFirst, humanReview, csv, serviceType, selectedColumns, deadline, business, expansion });
   const [baseline, setBaseline] = useState(snapshot);
   const dirty = snapshot !== baseline;
   const guard = useUnsavedMission(dirty);
@@ -223,7 +233,7 @@ export function MissionForm({
         variant="outline"
         className="w-fit"
         disabled={readingFile || busy}
-        onClick={() => changeCsv(serviceType === "csv_reconcile" ? RECONCILIATION_SAMPLE : SAMPLE_CSV)}
+        onClick={() => changeCsv((serviceType === "csv_reconcile" || serviceType === "csv_join") ? RECONCILIATION_SAMPLE : SAMPLE_CSV)}
       >
         Use synthetic sample CSV
       </Button>
@@ -231,11 +241,11 @@ export function MissionForm({
       <DatasetPreview csv={csv} data={dataset} />
       </section>
       <section className="form-section"><div className="form-section-heading"><span>03</span><div><h2>Configure processing</h2><p>Only your selected template and columns control the transformation.</p></div></div>
-      <p className="service-description text-sm">{serviceType === "csv_summary" ? "Summary statistics keeps every data row and calculates count, missing values, minimum, maximum, sum and mean for your chosen numeric columns. Full result downloads unlock as JSON or CSV after confirmed settlement." : serviceType === "csv_normalize" ? "Column normalization trims surrounding spaces in selected columns and optionally lowercases them. Other cells and the row count are preserved. The full CSV download unlocks after confirmed settlement." : serviceType === "csv_validate" ? "Audit missing cells, repeated values and whitespace, with optional numeric checks. Findings are the report's useful result; they do not mean the service failed verification." : serviceType === "csv_reconcile" ? "Compare two files by an explicit unique key. Report unchanged, changed and unmatched records without guessing conversions. Counts are complete; examples show up to 25 differing keys, three changed fields per key and 80 characters per value." : "Compute a separate numeric summary for each exact group label. This produces real counts, missing values, totals and descriptive statistics, without changing the source."}</p>
+      <p className="service-description text-sm">{serviceType === "csv_summary" ? "Summary statistics keeps every data row and calculates count, missing values, minimum, maximum, sum and mean for your chosen numeric columns. Full result downloads unlock as JSON or CSV after confirmed settlement." : serviceType === "csv_normalize" ? "Column normalization trims surrounding spaces in selected columns and optionally lowercases them. Other cells and the row count are preserved. The full CSV download unlocks after confirmed settlement." : serviceType === "csv_validate" ? "Audit missing cells, repeated values and whitespace, with optional numeric checks. Findings are the report's useful result; they do not mean the service failed verification." : serviceType === "csv_reconcile" ? "Compare two files by an explicit unique key. Report unchanged, changed and unmatched records without guessing conversions. Counts are complete; examples show up to 25 differing keys, three changed fields per key and 80 characters per value." : serviceType !== "csv_report" ? "Configure explicit processing rules below. Results are independently verified and full JSON output unlocks after confirmed settlement." : "Compute a separate numeric summary for each exact group label. This produces real counts, missing values, totals and descriptive statistics, without changing the source."}</p>
       <fieldset className="grid gap-2">
         <legend className="mb-2 text-sm">Columns to process</legend>
         <p className="muted mb-2 text-xs">
-          {serviceType === "csv_summary" || serviceType === "csv_report" ? "Select numeric measures. The grouping column is configured separately." : serviceType === "csv_normalize" ? "Selected columns are trimmed; choose how to handle letter case." : serviceType === "csv_reconcile" ? "Select the shared value columns to compare, excluding the key." : "Select columns to audit; configure optional numeric checks below."}
+          {serviceType === "csv_summary" || serviceType === "csv_report" ? "Select numeric measures. The grouping column is configured separately." : serviceType === "csv_normalize" ? "Selected columns are trimmed; choose how to handle letter case." : serviceType === "csv_reconcile" ? "Select the shared value columns to compare, excluding the key." : serviceType === "csv_validate" ? "Select columns to audit; configure optional numeric checks below." : "Select columns in the desired order, then configure the explicit rules below."}
           {" "}These options are saved with the mission. Column names match the CSV header exactly.
         </p>
         <div className="flex flex-wrap gap-3 mb-2">
@@ -257,6 +267,7 @@ export function MissionForm({
           </label>
         )) : <p className="muted text-sm">Enter a CSV dataset to choose its columns.</p>}</div>
       </fieldset>
+      <ExpansionControls service={serviceType} headers={headers} columns={selectedColumns} value={expansion} onChange={setExpansion}/>
       <BusinessControls serviceType={serviceType} headers={headers} columns={selectedColumns} value={business} onChange={setBusiness} onReading={setReadingFile} onReservedColumn={column => setSelectedColumns(previous => previous.filter(c => c !== column))}/>
       {serviceType === "csv_normalize" && <label className="field">
         Case handling
