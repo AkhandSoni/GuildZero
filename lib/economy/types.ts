@@ -1,3 +1,5 @@
+import type { PhaseTwoOptions, PhaseTwoRequest, PhaseTwoOutput } from "./phase-two";
+import type { PhaseThreeOptions, PhaseThreeRequest, PhaseThreeOutput } from "./phase-three";
 // Types and result wrapper for the deterministic economy kernel
 // Do not modify existing shared files.
 
@@ -223,7 +225,10 @@ export type SummaryOptions = {
 export type ValidateOptions = { readonly columns: string[]; readonly numericColumns: string[] };
 export type ReconcileOptions = { readonly columns: string[]; readonly keyColumn: string; readonly comparisonCsv: string };
 export type ReportOptions = { readonly columns: string[]; readonly groupBy: string };
-export type ServiceOptions = NormalizeOptions | SummaryOptions | ValidateOptions | ReconcileOptions | ReportOptions;
+export type TransformOptions = { readonly columns: string[]; readonly targetColumns?: string[] };
+export type TransformRequest = { readonly serviceType: "csv_dedupe"; readonly inputCsv: string; readonly options: {readonly columns:string[]} } | { readonly serviceType: "csv_map"; readonly inputCsv:string; readonly options:{readonly columns:string[];readonly targetColumns:string[]} };
+export type TransformOutput = {serviceType:"csv_dedupe"|"csv_map";format:"json";inputRowCount:number;rowCount:number;columns:string[];rows:string[][];removedRecords:number[]};
+export type ServiceOptions = TransformOptions | PhaseTwoOptions | PhaseThreeOptions | NormalizeOptions | SummaryOptions | ValidateOptions | ReconcileOptions | ReportOptions;
 
 /** Service request union */
 export type NormalizeRequest = {
@@ -242,7 +247,7 @@ export type BusinessRequest =
   | { readonly serviceType: "csv_validate"; readonly inputCsv: string; readonly options: ValidateOptions }
   | { readonly serviceType: "csv_reconcile"; readonly inputCsv: string; readonly options: ReconcileOptions }
   | { readonly serviceType: "csv_report"; readonly inputCsv: string; readonly options: ReportOptions };
-export type ServiceRequest = NormalizeRequest | SummaryRequest | BusinessRequest;
+export type ServiceRequest = TransformRequest | PhaseTwoRequest | PhaseThreeRequest | NormalizeRequest | SummaryRequest | BusinessRequest;
 
 export type ColumnStatistics = {
   readonly name: string;
@@ -261,7 +266,7 @@ export type BusinessOutput =
   | { serviceType: "csv_validate"; format: "json"; rowCount: number; columns: string[]; checks: QualityColumn[]; examples: QualityExample[]; examplesTruncated: boolean }
   | { serviceType: "csv_reconcile"; format: "json"; rowCount: number; comparisonRowCount: number; columns: string[]; keyColumn: string; counts: { unchanged: number; changed: number; leftOnly: number; rightOnly: number }; examples: ReconcileExample[]; examplesTruncated: boolean }
   | { serviceType: "csv_report"; format: "json"; rowCount: number; columns: string[]; groupBy: string; groups: { key: string; rowCount: number; statistics: ColumnStatistics[] }[] };
-export type ServiceOutput = BusinessOutput
+export type ServiceOutput = TransformOutput | PhaseTwoOutput | PhaseThreeOutput | BusinessOutput
   | {
       readonly serviceType: "csv_normalize";
       readonly format: "csv";

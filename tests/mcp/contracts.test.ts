@@ -40,3 +40,22 @@ describe("MCP strict shared contracts", () => {
     expect(toolResultSchema("guildzero_get_payment_status").safeParse({ ...result, data: { jobId: "job1", intent: { claimToken: "private" } } }).success).toBe(false);
   });
 });
+
+import { SERVICE_TYPES } from "../../lib/services";
+it("accepts every expansion tool input and keeps discovery synchronized", () => {
+ const schema = toolArgumentsSchemas.guildzero_create_mission;
+ const examples = [
+  ["csv_dedupe", {columns:["value"]}],
+  ["csv_map", {columns:["value"],targetColumns:["renamed"]}],
+  ["csv_filter", {columns:["value"],filterColumn:"value",operator:"gt",value:"1"}],
+  ["csv_join", {columns:["key"],keyColumn:"key",comparisonCsv:"key,label\n1,A",joinMode:"left"}],
+  ["csv_compute", {columns:["a","b"],operation:"multiply",outputColumn:"total"}],
+  ["csv_period", {columns:["value"],dateColumn:"date",period:"month"}],
+ ] as const;
+ for (const [serviceType,options] of examples) {
+  expect(SERVICE_TYPES).toContain(serviceType);
+  expect(schema.safeParse({...validMission,serviceType,options}).success).toBe(true);
+  expect(schema.safeParse({...validMission,serviceType,options:{...options,ownerId:"forged"}}).success).toBe(false);
+ }
+ expect(SERVICE_TYPES).toHaveLength(11);
+});

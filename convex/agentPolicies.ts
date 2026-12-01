@@ -12,7 +12,7 @@ export function privateProfiles(): readonly AgentProfile[] {
     !parsed ||
     typeof parsed !== "object" ||
     Array.isArray(parsed) ||
-    Object.keys(parsed).length > 10
+    Object.keys(parsed).length > INITIAL_AGENTS.length
   )
     throw new ConvexError("AGENT_PRICING_CONFIGURATION_INVALID");
   const overrides = parsed as Record<string, unknown>;

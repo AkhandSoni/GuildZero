@@ -87,11 +87,11 @@ describe("scoped human-issued MCP credentials",()=>{
 });
 
 describe("MCP domain operations and private projections",()=>{
-  it("discovers exactly five services/seven agents without private pricing or invented availability",async()=>{
+  it("discovers all eleven services/thirteen agents without private pricing or invented availability",async()=>{
     const s=await setup();
-    const services=dataOf("guildzero_list_services",await s.call("guildzero_list_services"));expect(services.services).toHaveLength(5);
+    const services=dataOf("guildzero_list_services",await s.call("guildzero_list_services"));expect(services.services).toHaveLength(11);
     expect(services.limits).toMatchObject({csvBytes:65536,rows:500,columns:32});
-    const agents=dataOf("guildzero_list_agents",await s.call("guildzero_list_agents"));expect(agents.agents).toHaveLength(7);expect(agents.capacityIsAvailability).toBe(false);
+    const agents=dataOf("guildzero_list_agents",await s.call("guildzero_list_agents"));expect(agents.agents).toHaveLength(13);expect(agents.capacityIsAvailability).toBe(false);
     expect(JSON.stringify(agents)).not.toMatch(/minimumYocto|estimatedCost|privateFloor/);
   });
   it("creates one durable mission on replay and rejects changed same-ID payload without leaking input",async()=>{

@@ -52,7 +52,7 @@ async function run(ctx: MutationCtx, job: Doc<"jobs">): Promise<void> {
     let bids = await ctx.db.query("bids").withIndex("by_job", (q) => q.eq("jobId", job._id)).take(10);
     if (!bids.length) {
       const source = value(parseBoundedCsv(job.inputCsv));
-      const comparison = job.serviceType === "csv_reconcile" && job.options.comparisonCsv
+      const comparison = ["csv_reconcile", "csv_join"].includes(job.serviceType) && job.options.comparisonCsv
         ? value(parseBoundedCsv(job.options.comparisonCsv)) : null;
       const rows = source.rawRows.length + (comparison?.rawRows.length ?? 0);
       const columnCount = Math.max(source.rawHeader.length, comparison?.rawHeader.length ?? 0);
@@ -65,7 +65,7 @@ async function run(ctx: MutationCtx, job: Doc<"jobs">): Promise<void> {
         const scale = agent.role === "cleaning" ? 1n : agent.role === "statistics" ? 2n : 3n;
         const decision = value(makeBid({
           agent, workload: { serviceType: job.serviceType, rowCount: rows, columnCount,
-            complexityBps: job.serviceType === "csv_reconcile" ? 2000 : job.serviceType === "csv_report" ? 1500 : job.serviceType === "csv_normalize" ? 0 : 500, riskBps: hasMissing ? 500 : 0 },
+            complexityBps: ["csv_reconcile", "csv_join"].includes(job.serviceType) ? 2000 : job.serviceType === "csv_report" ? 1500 : job.serviceType === "csv_normalize" ? 0 : 500, riskBps: hasMissing ? 500 : 0 },
           costModel: { baseCostYocto: (scale * 10n ** 23n + (job.depth === 0 && job.cleanBeforeProcessing ? 15n * 10n ** 22n : 0n)).toString(), perRowCostYocto: (scale * 10n ** 20n).toString(), perCellCostYocto: (scale * 10n ** 19n).toString() },
           activeAssignments: active.length, budgetYocto: job.budgetYocto, nowMs: Date.now(), deadlineAtMs: mission.deadlineAt,
           estimatedDurationMs: 1000 + rows * columnCount * (agent.strategy === "conservative" ? 3 : 2),

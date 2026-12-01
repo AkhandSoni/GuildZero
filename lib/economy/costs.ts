@@ -40,7 +40,7 @@ export function validateWorkload(workload: unknown): Result<Workload> {
   if (!isServiceType(w.serviceType)) {
     return { ok: false, code: "INVALID_INPUT", message: "Unsupported workload serviceType." };
   }
-  const maxRows = w.serviceType === "csv_reconcile" ? 1000 : 500;
+  const maxRows = ["csv_reconcile", "csv_join"].includes(w.serviceType) ? 1000 : 500;
   if (!Number.isSafeInteger(w.rowCount) || (w.rowCount as number) < 1 || (w.rowCount as number) > maxRows) {
     return { ok: false, code: "INVALID_INPUT", message: `Workload rowCount must be an integer between 1 and ${maxRows}.` };
   }

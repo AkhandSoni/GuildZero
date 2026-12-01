@@ -1,3 +1,5 @@
+import { validatePhaseTwoInput, type PhaseTwoRequest } from "../lib/economy/phase-two";
+import { validatePhaseThreeInput, type PhaseThreeRequest } from "../lib/economy/phase-three";
 import { inspectSummaryInput, summaryIssueMessage, STRICT_SUMMARY_INPUT } from "../lib/summary-preflight";
 import { isBusinessService, serviceRequest, validateBusinessInput } from "../lib/economy/business-input";
 import type { BusinessRequest } from "../lib/economy/types";
@@ -57,6 +59,13 @@ export async function startOwned(ctx: MutationCtx, args: {missionId: Id<"mission
     }
     if (isBusinessService(mission.serviceType)) {
       const preflight = validateBusinessInput(serviceRequest(mission.serviceType, mission.inputCsv, result.value) as BusinessRequest);
+      if (!preflight.ok) throw new ConvexError({ code: preflight.code, message: preflight.message });
+    }
+    if (["csv_filter", "csv_join", "csv_compute", "csv_period"].includes(mission.serviceType)) {
+      const request = serviceRequest(mission.serviceType, mission.inputCsv, result.value);
+      const preflight = ["csv_filter", "csv_join"].includes(mission.serviceType)
+        ? validatePhaseTwoInput(request as PhaseTwoRequest)
+        : validatePhaseThreeInput(request as PhaseThreeRequest);
       if (!preflight.ok) throw new ConvexError({ code: preflight.code, message: preflight.message });
     }
     const readiness = await settlementReadiness(ctx, mission);

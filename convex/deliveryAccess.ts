@@ -60,9 +60,17 @@ export function deliverablePreview(deliverable: Doc<"deliverables">) {
   const summary = deliverable.format === "json" ? readSummary(deliverable.content) : null;
   const csv = deliverable.format === "csv" ? parseBoundedCsv(deliverable.content) : null;
   const business = deliverable.format === "json" ? readBusinessOutput(deliverable.content) : null;
-  const headers = business?.columns ?? summary?.columns.map(column => column.name) ?? (csv?.ok ? csv.value.rawHeader : []);
+  let expansion: {rowCount:number; columns:string[]} | null = null;
+  if (deliverable.format === "json") try {
+    const value = JSON.parse(deliverable.content);
+    if (["csv_dedupe","csv_map","csv_filter","csv_join","csv_compute","csv_period"].includes(value?.serviceType) &&
+      Number.isSafeInteger(value.rowCount) && value.rowCount >= 0 && value.rowCount <= 500 &&
+      Array.isArray(value.columns) && value.columns.length <= 32 && value.columns.every((c: unknown) => typeof c === "string"))
+      expansion = {rowCount: value.rowCount, columns: value.columns};
+  } catch { /* Malformed stored output has no preview. */ }
+  const headers = expansion?.columns ?? business?.columns ?? summary?.columns.map(column => column.name) ?? (csv?.ok ? csv.value.rawHeader : []);
   return {
-    rowCount: business?.rowCount ?? summary?.rowCount ?? (csv?.ok ? csv.value.rawRows.length : null),
+    rowCount: expansion?.rowCount ?? business?.rowCount ?? summary?.rowCount ?? (csv?.ok ? csv.value.rawRows.length : null),
     columnCount: headers.length, columns: headers.slice(0, 5),
     columnsTruncated: headers.length > 5, bytes: new TextEncoder().encode(deliverable.content).length,
   };

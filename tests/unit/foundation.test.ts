@@ -86,11 +86,12 @@ describe("bounded mission inputs", () => {
     expect(() => validateMission({ ...input(), deadlineAt: NaN })).toThrow();
   });
 });
-it("defines distinct seller strategies and all six logical roles without execution", () => {
+it("defines distinct seller strategies and service specialists alongside support roles", () => {
   expect(new Set(INITIAL_AGENTS.map((a) => a.id)).size).toBe(
     INITIAL_AGENTS.length,
   );
-  expect(new Set(INITIAL_AGENTS.map((a) => a.role)).size).toBe(6);
+  expect(INITIAL_AGENTS).toHaveLength(13);
+  expect(new Set(INITIAL_AGENTS.map((a) => a.role)).size).toBe(10);
   expect(new Set(INITIAL_AGENTS.map((a) => a.strategy))).toEqual(
     new Set(["aggressive", "balanced", "conservative", null]),
   );

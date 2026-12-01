@@ -177,3 +177,11 @@ See [cluster status](docs/CLUSTER_STATUS.md), [decisions and deviations](docs/DE
 ## Local MCP integration (issue #50)
 
 The `feat/MCP` extension adds local stdio tools for external assistants, a scoped Convex gateway and human-managed connection credentials. It preserves GuildZero's existing economy and separate per-payment owner approval. Start with the [implementation plan](docs/mcp-implementation-plan.md) and [local setup/security guide](docs/mcp-setup.md). Wallet configuration and funded delivery are separate steps; no-send local testing needs no NEAR account. See the [actual validation record](docs/mcp-validation.md) for checked behavior and remaining gates.
+
+## Additional deterministic specialists
+
+The catalogue also supports six bounded services: exact compound-key duplicate removal (keep first), explicit column selection/renaming, rule-based row filters, unique-key inner/left joins, a derived numeric column from two operands, and monthly/yearly numeric totals from strict YYYY-MM-DD dates. Six new specialist sellers bring the roster to 13 profiles; existing sellers compete for every new service. New deliverables use JSON, with readable table/report views after confirmed settlement. Input limits remain 64 KiB/500 rows/32 columns per CSV and 128 KiB per output.
+
+Filter equality/contains use exact text; ordered comparisons use supported plain finite numbers, excluding blank cells. Joins require nonblank unique exact keys on both sides and prefix right-hand columns with `right.`. Calculations support add/subtract/multiply/divide with exactly two selected numeric columns, reject blanks, division by zero, underflow and values outside ±1e12, and do not provide decimal accounting. Period reports require nonblank numeric measures and exact valid calendar dates, with at most 50 periods/128 period-measure combinations. Deduplication preserves first occurrence and reports removed CSV record numbers; column mapping preserves selected cell values.
+
+Configure any new seller recipient through the existing backend-only recipient mapping before funded awards. This expansion does not provision accounts, authorize payments, enable retry, host personal agents or change settlement.
