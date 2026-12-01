@@ -65,9 +65,9 @@ export const removeContent = mutation({
     if (mission.contentRemovedAt !== undefined) return;
     if (reason) throw new ConvexError(reason);
     const now = Date.now();
-    await ctx.db.patch(missionId, { inputCsv: "", acceptanceCriteria: "", title: removed, options: undefined, contentRemovedAt: now, updatedAt: now });
+    await ctx.db.patch(missionId, { inputCsv: "", acceptanceCriteria: "", title: removed, options: undefined, delegation: undefined, contentRemovedAt: now, updatedAt: now });
     for (const row of rows) {
-      await ctx.db.patch(row.job._id, { inputCsv: "", options: { columns: [] }, workerError: undefined, contentRemovedAt: now });
+      await ctx.db.patch(row.job._id, { inputCsv: "", options: { columns: [] }, delegation: undefined, workerError: undefined, contentRemovedAt: now });
       for (const d of row.deliverables) await ctx.db.patch(d._id, { content: "", verificationPayload: undefined });
       for (const v of row.verifications) await ctx.db.patch(v._id, { checks: v.checks.map(c => ({ ...c, detail: removed })) });
       for (const d of row.disputes) await ctx.db.patch(d._id, { reason: removed });

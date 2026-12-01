@@ -105,7 +105,7 @@ export const duplicate = mutation({
     const input = validated({
       title: ("Copy of " + source.title).slice(0, 100), serviceType: source.serviceType,
       inputCsv: source.inputCsv, options: source.options, maxBudgetYocto: source.maxBudgetYocto,
-      acceptanceCriteria: source.acceptanceCriteria, cleanBeforeProcessing: source.cleanBeforeProcessing,
+      delegation: source.delegation, acceptanceCriteria: source.acceptanceCriteria, cleanBeforeProcessing: source.cleanBeforeProcessing,
       requiresHumanReview: source.requiresHumanReview ?? true, deadlineAt: now + 86400000,
     });
     // A fresh brief only: never copy execution state or settlement authority.

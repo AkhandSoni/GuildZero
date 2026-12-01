@@ -1,3 +1,5 @@
+import { isJsonService } from "./json-input";
+import { verifyJsonDeliverable } from "./json-verification";
 import { verifyTransform } from "./transform-verification";
 import { verifyPhaseTwoDeliverable } from "./phase-two";
 import { verifyPhaseThreeDeliverable } from "./phase-three";
@@ -99,6 +101,7 @@ export function verifyDeliverable(input: VerificationRequest): Result<Verificati
   }
 
   const subjective = !!(input.acceptanceCriteria?.trim() || input.unsupportedCriteria?.trim());
+  if (isJsonService(request.serviceType)) return verifyJsonDeliverable(request as import("./json-types").JsonRequest,deliverable,!!(input.acceptanceCriteria?.trim() || input.unsupportedCriteria?.trim()));
   if (request.serviceType === "csv_dedupe" || request.serviceType === "csv_map") return verifyTransform(request,deliverable,subjective);
   if (request.serviceType === "csv_filter" || request.serviceType === "csv_join") return verifyPhaseTwoDeliverable(request,deliverable,subjective);
   if (request.serviceType === "csv_compute" || request.serviceType === "csv_period") return verifyPhaseThreeDeliverable(request,deliverable,subjective);

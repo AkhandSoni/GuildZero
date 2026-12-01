@@ -34,7 +34,7 @@ test("owner confirms content removal for unawarded work and removed source canno
   await expect(page.getByRole("button", { name: "Prepare exact payment", exact: true })).toBeDisabled();
   await page.reload();
   await expect(page.getByRole("heading", { name: "Content removed by owner", exact: true })).toBeVisible();
-  await page.getByText("Input CSV · view saved source").click();
+  await page.getByText("Input data · view saved source").click();
   await expect(page.getByText("Input removed by owner.", { exact: true })).toBeVisible();
   expect(await page.locator("body").innerText()).not.toContain("12345");
 });

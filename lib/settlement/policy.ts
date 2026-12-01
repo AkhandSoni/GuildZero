@@ -1,4 +1,3 @@
-import { PUBLIC_AGENTS } from "../agent-directory";
 export const PAYMENT_CAP = 10n ** 24n;
 
 export function activePaymentCap() {
@@ -58,7 +57,7 @@ export function configuration() {
     !entries ||
     typeof entries !== "object" ||
     Array.isArray(entries) ||
-    Object.keys(entries).length > PUBLIC_AGENTS.length
+    Object.keys(entries).length > 128
   )
     throw new Error("INVALID_RECIPIENT_CONFIGURATION");
   const recipients = entries as Record<string, unknown>;

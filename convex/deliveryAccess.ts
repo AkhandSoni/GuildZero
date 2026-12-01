@@ -37,7 +37,7 @@ export async function deliveryAccess(ctx: QueryCtx, requested: Doc<"jobs">) {
   if (!root || root.parentId || root.depth !== 0 || root.ownerId !== requested.ownerId || root.missionId !== requested.missionId)
     return { released: false, reason: "DELIVERY_STRUCTURE_INVALID", obligations: [] };
   const children = await ctx.db.query("jobs").withIndex("by_parent", q => q.eq("parentId", root._id)).take(2);
-  if ((root.cleanBeforeProcessing && !children.length) || children.length > 1 || children.some(child => child.depth !== 1 || child.ownerId !== root.ownerId || child.missionId !== root.missionId) ||
+  if (((root.cleanBeforeProcessing || root.delegation) && !children.length) || children.length > 1 || children.some(child => child.depth !== 1 || child.ownerId !== root.ownerId || child.missionId !== root.missionId) ||
     (requested._id !== root._id && !children.some(child => child._id === requested._id)))
     return { released: false, reason: "DELIVERY_STRUCTURE_INVALID", obligations: [] };
   const obligations = await Promise.all([root, ...children].map(job => obligation(ctx, job)));
@@ -63,7 +63,7 @@ export function deliverablePreview(deliverable: Doc<"deliverables">) {
   let expansion: {rowCount:number; columns:string[]} | null = null;
   if (deliverable.format === "json") try {
     const value = JSON.parse(deliverable.content);
-    if (["csv_dedupe","csv_map","csv_filter","csv_join","csv_compute","csv_period"].includes(value?.serviceType) &&
+    if (["csv_dedupe","csv_map","csv_filter","csv_join","csv_compute","csv_period","json_extract","json_validate","json_compare","json_events"].includes(value?.serviceType) &&
       Number.isSafeInteger(value.rowCount) && value.rowCount >= 0 && value.rowCount <= 500 &&
       Array.isArray(value.columns) && value.columns.length <= 32 && value.columns.every((c: unknown) => typeof c === "string"))
       expansion = {rowCount: value.rowCount, columns: value.columns};

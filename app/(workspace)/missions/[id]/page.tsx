@@ -85,7 +85,7 @@ export default function MissionPage({
             {mission.options?.keyColumn && <p className="muted mt-2 text-xs">Matching key: {mission.options.keyColumn} · exact comparison</p>}
             {mission.options?.groupBy && <p className="muted mt-2 text-xs">Grouping column: {mission.options.groupBy}</p>}
             {mission.options?.numericColumns && <p className="muted mt-2 text-xs">Numeric audit checks: {mission.options.numericColumns.join(", ") || "None requested"}</p>}
-            <p className="muted mt-2 text-xs">Cleaning subcontract: {mission.cleanBeforeProcessing ? "enabled, within the award" : "off"}. Acceptance: {mission.requiresHumanReview === false ? "automatic template checks" : "template checks plus human review"}.</p>
+            <p className="muted mt-2 text-xs">Specialist subcontract: {mission.delegation ? SERVICE_LABELS[mission.delegation.serviceType]+", within the award" : mission.cleanBeforeProcessing ? "normalization, within the award" : "off"}. Acceptance: {mission.requiresHumanReview === false ? "automatic template checks" : "template checks plus human review"}.</p>
           </div>
           <div>
             <h2>Acceptance criteria</h2>
@@ -93,11 +93,12 @@ export default function MissionPage({
               {mission.acceptanceCriteria}
             </p>
           </div>
-          <details className="brief-source"><summary>Input CSV · view saved source</summary>
+          <details className="brief-source"><summary>Input data · view saved source</summary>
             <pre className="mt-3 max-h-80 overflow-auto rounded-md bg-[var(--surface-muted)] p-4 text-xs leading-relaxed">
               {mission.contentRemovedAt !== undefined ? "Input removed by owner." : mission.inputCsv}
             </pre>
           </details>
+          {mission.options?.comparisonJson && <details className="brief-source"><summary>Comparison JSON · view saved source</summary><pre className="mt-3 max-h-80 overflow-auto whitespace-pre-wrap text-xs">{mission.options.comparisonJson}</pre></details>}
           {mission.options?.comparisonCsv && <details className="brief-source"><summary>Comparison CSV · view saved source</summary><pre className="mt-3 max-h-80 overflow-auto whitespace-pre-wrap text-xs">{mission.options.comparisonCsv}</pre></details>}</div>
         </section>
       )}

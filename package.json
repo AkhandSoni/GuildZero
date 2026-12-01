@@ -35,6 +35,7 @@
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "convex": "1.50.0",
+    "fflate": "0.8.3",
     "lucide-react": "1.72.0",
     "near-api-js": "7.5.3",
     "next": "16.4.6",
@@ -64,8 +65,9 @@
   },
   "overrides": {
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "11.0.1"
-    }
+      "minimatch": "11.0.10"
+    },
+    "cross-spawn": "7.1.0"
   },
   "type": "module",
   "packageManager": "npm@12.2.2",

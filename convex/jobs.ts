@@ -6,6 +6,9 @@ import type { BusinessRequest } from "../lib/economy/types";
 import { settlementReadiness } from "./settlementReadiness";
 import { deliveryAccess, deliverablePreview } from "./deliveryAccess";
 import { parseBoundedCsv } from "../lib/economy/csv-input";
+import { prepareDelegatedInput } from "../lib/delegation";
+import { isJsonService, validateJsonInput } from "../lib/economy/json-input";
+import type { JsonRequest } from "../lib/economy/json-types";
 import { ConvexError, v } from "convex/values";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
@@ -41,9 +44,12 @@ export async function startOwned(ctx: MutationCtx, args: {missionId: Id<"mission
     } catch {
       throw new ConvexError("INVALID_OR_EXPIRED_MISSION");
     }
-    const csv = parseBoundedCsv(mission.inputCsv);
-    if (!csv.ok) throw new ConvexError("INVALID_OR_EXPIRED_MISSION");
-    const columns = csv.value.rawHeader;
+    const preparedInput = prepareDelegatedInput(mission);
+    if (!preparedInput.ok) throw new ConvexError({code: preparedInput.code, message: preparedInput.message});
+    const effectiveInput = preparedInput.value.inputCsv;
+    const csv = isJsonService(mission.serviceType) ? null : parseBoundedCsv(effectiveInput);
+    if (csv && !csv.ok) throw new ConvexError("INVALID_OR_EXPIRED_MISSION");
+    const columns = csv?.ok ? csv.value.rawHeader : [];
     const result = validateServiceOptions(mission.serviceType, mission.options, columns);
     if (!result.ok) throw new ConvexError({ code: result.code, message: result.message });
     if (args.options) {
@@ -53,20 +59,24 @@ export async function startOwned(ctx: MutationCtx, args: {missionId: Id<"mission
         throw new ConvexError("START_OPTIONS_CHANGED");
     }
     if (mission.serviceType === "csv_summary") {
-      const preflight = inspectSummaryInput(mission.inputCsv, result.value.columns);
+      const preflight = inspectSummaryInput(effectiveInput, result.value.columns);
       if (!preflight.ok) throw new ConvexError({ code: preflight.code, message: preflight.message });
       if (preflight.value.length) throw new ConvexError({ code: preflight.value[0].code, message: `${summaryIssueMessage(preflight.value[0])} ${STRICT_SUMMARY_INPUT}` });
     }
     if (isBusinessService(mission.serviceType)) {
-      const preflight = validateBusinessInput(serviceRequest(mission.serviceType, mission.inputCsv, result.value) as BusinessRequest);
+      const preflight = validateBusinessInput(serviceRequest(mission.serviceType, effectiveInput, result.value) as BusinessRequest);
       if (!preflight.ok) throw new ConvexError({ code: preflight.code, message: preflight.message });
     }
     if (["csv_filter", "csv_join", "csv_compute", "csv_period"].includes(mission.serviceType)) {
-      const request = serviceRequest(mission.serviceType, mission.inputCsv, result.value);
+      const request = serviceRequest(mission.serviceType, effectiveInput, result.value);
       const preflight = ["csv_filter", "csv_join"].includes(mission.serviceType)
         ? validatePhaseTwoInput(request as PhaseTwoRequest)
         : validatePhaseThreeInput(request as PhaseThreeRequest);
       if (!preflight.ok) throw new ConvexError({ code: preflight.code, message: preflight.message });
+    }
+    if (isJsonService(mission.serviceType)) {
+      const preflight = validateJsonInput(serviceRequest(mission.serviceType, effectiveInput, result.value) as JsonRequest);
+      if (!preflight.ok) throw new ConvexError({code:preflight.code,message:preflight.message});
     }
     const readiness = await settlementReadiness(ctx, mission);
     if (readiness.blocked && args.allowUnfundedPreview !== true) throw new ConvexError("SETTLEMENT_NOT_READY_ACKNOWLEDGE_PREVIEW");
@@ -80,6 +90,7 @@ export async function startOwned(ctx: MutationCtx, args: {missionId: Id<"mission
       workerVersion: 0,
       retryCount: 0,
       cleanBeforeProcessing: mission.cleanBeforeProcessing ?? false,
+      ...(mission.delegation ? {delegation: mission.delegation} : {}),
       requiresHumanReview: mission.requiresHumanReview ?? true,
       serviceType: mission.serviceType,
       inputCsv: mission.inputCsv,
