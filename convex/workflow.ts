@@ -14,7 +14,8 @@ import {
   childrenComplete,
   finish,
 } from "./workflowHelpers";
-import { privateProfiles } from "./agentPolicies";
+import { profilesForOwner, profileByIdentity, activeAssignmentsForProfile } from "./agentPolicies";
+import { validateDelegation, delegationOptions, childInputCsv } from "../lib/delegation";
 import { validateMission } from "../lib/missions";
 import { scoreValidator } from "./marketModel";
 import { reviewCapacity } from "./workflowHelpers";
@@ -34,7 +35,7 @@ export const pricingContext = internalQuery({
         .withIndex("by_job", (q) => q.eq("jobId", jobId))
         .take(30),
     ]);
-    return { job, bids, negotiations, profiles: privateProfiles() };
+    return { job, bids, negotiations, profiles: await profilesForOwner(ctx, job.ownerId) };
   },
 });
 export const executionContext = internalQuery({
@@ -56,13 +57,15 @@ export const executionContext = internalQuery({
       .withIndex("by_job", (q) => q.eq("jobId", child._id))
       .order("desc")
       .first();
-    if (!deliverable || deliverable.format !== "csv")
+    if (!deliverable)
       throw new ConvexError("CHILD_OUTPUT_MISSING");
-    return {
-      job,
-      inputCsv: deliverable.content,
-      dependencyDeliverableId: deliverable._id,
-    };
+    const planned = validateDelegation(job);
+    const plan = planned.ok && planned.value ? planned.value : !job.delegation && job.serviceType === "csv_summary" && child.serviceType === "csv_normalize"
+      ? {serviceType:"csv_normalize" as const,columns:child.options.columns,caseMode:child.options.caseMode ?? "preserve" as const} : null;
+    if (!planned.ok || !plan || child.serviceType !== plan.serviceType) throw new ConvexError("DEPENDENCY_PLAN_MISMATCH");
+    const consumed = childInputCsv(plan, child.inputCsv, deliverable.format, deliverable.content);
+    if (!consumed.ok) throw new ConvexError("DEPENDENCY_OUTPUT_INVALID");
+    return {job, inputCsv: consumed.value, dependencyDeliverableId: deliverable._id};
   },
 });
 export const recordBid = internalMutation({
@@ -82,7 +85,7 @@ export const recordBid = internalMutation({
     const mission = await ctx.db.get(job.missionId);
     if (!mission || mission.deadlineAt <= Date.now())
       throw new ConvexError("DEADLINE_EXPIRED");
-    const agent = privateProfiles().find((a) => a.id === args.agentId);
+    const agent = (await profilesForOwner(ctx, job.ownerId)).find((a) => a.id === args.agentId);
     if (!agent || !agent.capabilities.some((c) => c === job.serviceType))
       throw new ConvexError("CAPABILITY_MISMATCH");
     const price = amount(args.priceYocto),
@@ -191,7 +194,7 @@ export const negotiate = internalMutation({
     )
       throw new ConvexError("REFERENCED_OFFER_PRICE_MISMATCH");
     const price = amount(args.priceYocto);
-    const sellerProfile = privateProfiles().find((p) => p.id === bid.agentId);
+    const sellerProfile = await profileByIdentity(ctx, job.ownerId, bid.agentId);
     if (!sellerProfile) throw new ConvexError("AGENT_NOT_FOUND");
     if (
       price <= 0n ||
@@ -256,16 +259,12 @@ export const award = internalMutation({
       throw new ConvexError("AWARD_OUT_OF_BOUNDS");
     const paymentBlock = awardPaymentBlock(job,bid.agentId,price);
     if (paymentBlock) throw new ConvexError(paymentBlock);
-    const agent = privateProfiles().find((a) => a.id === bid.agentId)!;
+    const agent = (await profilesForOwner(ctx, job.ownerId)).find((a) => a.id === bid.agentId);
+    if (!agent) throw new ConvexError("PROVIDER_PAUSED_OR_CHANGED");
     if (amount(price) < amount(agent.reservePriceYocto))
       throw new ConvexError("PRIVATE_PRICING_CHANGED_REASSESS");
-    const active = await ctx.db
-      .query("contracts")
-      .withIndex("by_agent_state", (q) =>
-        q.eq("agentId", agent.id).eq("state", "active"),
-      )
-      .take(agent.capacity);
-    if (active.length >= agent.capacity) throw new ConvexError("CAPACITY_FULL");
+    const active = await activeAssignmentsForProfile(ctx, job.ownerId, agent.id);
+    if (active >= agent.capacity) throw new ConvexError("CAPACITY_FULL");
     if (
       await ctx.db
         .query("contracts")
@@ -324,7 +323,7 @@ export const subcontract = internalMutation({
     if (
       parent.depth !== 0 ||
       parent.state !== "working" ||
-      parent.serviceType !== "csv_summary"
+      !["csv_summary", "csv_report", "csv_period"].includes(parent.serviceType)
     )
       throw new ConvexError("INVALID_SUBCONTRACT_PARENT");
     if (
@@ -346,14 +345,18 @@ export const subcontract = internalMutation({
     // the child allocation a second time to the buyer's total reservation.
     const mission = await ctx.db.get(parent.missionId);
     if (!mission) throw new ConvexError("MISSION_NOT_FOUND");
-    const childOptions = {
-      columns: args.options.columns,
-      caseMode: args.options.caseMode ?? "preserve" as const,
-    };
+    const planResult = validateDelegation(parent);
+    // Legacy internal fixture callers may request the established summary cleaning path.
+    const plan = planResult.ok && planResult.value ? planResult.value : parent.serviceType === "csv_summary" && !parent.delegation
+      ? {serviceType: "csv_normalize" as const, columns: args.options.columns, caseMode: args.options.caseMode ?? "preserve" as const} : null;
+    if (!planResult.ok || !plan) throw new ConvexError("INVALID_SUBCONTRACT_PLAN");
+    const childOptions = delegationOptions(plan);
+    if (parent.delegation && JSON.stringify(Object.entries(args.options).sort(([a],[b])=>a.localeCompare(b))) !== JSON.stringify(Object.entries(childOptions).sort(([a],[b])=>a.localeCompare(b)))) throw new ConvexError("SUBCONTRACT_OPTIONS_CHANGED");
     try {
       validateMission({
         ...mission,
-        serviceType: "csv_normalize",
+        serviceType: plan.serviceType,
+        delegation: undefined,
         cleanBeforeProcessing: false,
         options: childOptions,
         inputCsv: parent.inputCsv,
@@ -369,7 +372,7 @@ export const subcontract = internalMutation({
       parentId: parent._id,
       depth: 1,
       ...(parent.engineManaged ? { engineManaged: true, unfundedPreviewAcknowledged: parent.unfundedPreviewAcknowledged ?? false, workerVersion: 0, requiresHumanReview: false, retryCount: 0 } : {}),
-      serviceType: "csv_normalize",
+      serviceType: plan.serviceType,
       inputCsv: parent.inputCsv,
       options: childOptions,
       budgetYocto: args.budgetYocto,
@@ -386,7 +389,7 @@ export const subcontract = internalMutation({
       ctx,
       parent,
       "SUBCONTRACT_OPENED",
-      `Normalization child allocated ${value} yoctoNEAR within existing award.`,
+      `${plan.serviceType} child allocated ${value} yoctoNEAR within existing award.`,
     );
     return id;
   },

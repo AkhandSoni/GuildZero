@@ -1,3 +1,4 @@
+import { isJsonService, validateJsonOptions } from "./json-input";
 import { validatePhaseTwoOptions } from "./phase-two";
 import { validatePhaseThreeOptions } from "./phase-three";
 import type { ServiceType } from "../missions";
@@ -12,6 +13,7 @@ export function validateServiceOptions(
   headers: readonly string[],
   strictColumnCode = true,
 ): Result<ServiceOptions> {
+  if (isJsonService(serviceType)) return validateJsonOptions(serviceType,options);
   if (options === undefined)
     return { ok: false, code: strictColumnCode ? "OPTIONS_REQUIRED" : "INVALID_OPTIONS", message: "Save processing options before opening an auction." };
   if (!options || typeof options !== "object" || Array.isArray(options))

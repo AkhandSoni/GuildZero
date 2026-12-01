@@ -6,9 +6,11 @@ import { ConvexError, v } from "convex/values";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
-import { privateProfiles } from "./agentPolicies";
+import { profilesForOwner, profileByIdentity, activeAssignmentsForProfile, profileFamilyIdentities } from "./agentPolicies";
+import type { AgentProfile } from "../lib/agents";
+import { validateDelegation, delegationOptions, childInputCsv } from "../lib/delegation";
 import { event, reviewCapacity } from "./workflowHelpers";
-import { parseBoundedCsv } from "../lib/economy/csv-input";
+import { workloadForInput } from "../lib/economy/json-input";
 import { makeBid, rankBids, respondToCounteroffer, runService, verifyDeliverable } from "../lib/economy";
 import type { Offer, Result } from "../lib/economy";
 import { serviceRequest } from "../lib/economy/business-input";
@@ -35,7 +37,7 @@ async function unavailable(ctx: MutationCtx, job: Doc<"jobs">, reason: string): 
     }
   }
 }
-function snapshot(bid: Doc<"bids">, profiles: ReturnType<typeof privateProfiles>): Offer {
+function snapshot(bid: Doc<"bids">, profiles: readonly AgentProfile[]): Offer {
   const profile = profiles.find((p) => p.id === bid.agentId)!;
   return { agentId: bid.agentId, bidId: bid._id, priceYocto: bid.priceYocto,
     minimumAcceptableYocto: bid.minimumYocto, estimatedCostYocto: bid.estimatedCostYocto ?? "0",
@@ -48,26 +50,24 @@ async function run(ctx: MutationCtx, job: Doc<"jobs">): Promise<void> {
     await unavailable(ctx, job, "Mission deadline expired before an award."); return;
   }
   if (job.state === "bidding") {
-    const profiles = privateProfiles();
+    const activeProfiles = await profilesForOwner(ctx, job.ownerId);
+    const profiles: AgentProfile[] = [...activeProfiles];
     let bids = await ctx.db.query("bids").withIndex("by_job", (q) => q.eq("jobId", job._id)).take(10);
     if (!bids.length) {
-      const source = value(parseBoundedCsv(job.inputCsv));
-      const comparison = ["csv_reconcile", "csv_join"].includes(job.serviceType) && job.options.comparisonCsv
-        ? value(parseBoundedCsv(job.options.comparisonCsv)) : null;
-      const rows = source.rawRows.length + (comparison?.rawRows.length ?? 0);
-      const columnCount = Math.max(source.rawHeader.length, comparison?.rawHeader.length ?? 0);
-      const hasMissing = [...source.rawRows, ...(comparison?.rawRows ?? [])].some(row => row.some(cell => !cell.trim()));
+      const workload = value(workloadForInput(job.serviceType, job.inputCsv, job.options));
+      const rows = workload.rowCount, columnCount = workload.columnCount, hasMissing = workload.hasMissing;
       for (const agent of profiles.filter((p) => p.capabilities.length)) {
         await event(ctx, job, "AGENT_DISCOVERED", `${agent.name} inspected this service brief.`);
-        const active = await ctx.db.query("contracts").withIndex("by_agent_state", (q) => q.eq("agentId", agent.id).eq("state", "active")).take(agent.capacity);
-        const reputation = await ctx.db.query("reputationEvents").withIndex("by_agent", (q) => q.eq("agentId", agent.id)).order("desc").take(100);
+        const active = await activeAssignmentsForProfile(ctx, job.ownerId, agent.id);
+        const family = await profileFamilyIdentities(ctx, job.ownerId, agent.id);
+        const reputation = (await Promise.all(family.map(id => ctx.db.query("reputationEvents").withIndex("by_agent", q => q.eq("agentId", id)).order("desc").take(100)))).flat().sort((a,b)=>b.createdAt-a.createdAt).slice(0,100);
         const reputationBps = Math.min(10000, Math.max(0, 5000 + reputation.reduce((total, e) => total + e.delta * 10, 0)));
         const scale = agent.role === "cleaning" ? 1n : agent.role === "statistics" ? 2n : 3n;
         const decision = value(makeBid({
           agent, workload: { serviceType: job.serviceType, rowCount: rows, columnCount,
             complexityBps: ["csv_reconcile", "csv_join"].includes(job.serviceType) ? 2000 : job.serviceType === "csv_report" ? 1500 : job.serviceType === "csv_normalize" ? 0 : 500, riskBps: hasMissing ? 500 : 0 },
-          costModel: { baseCostYocto: (scale * 10n ** 23n + (job.depth === 0 && job.cleanBeforeProcessing ? 15n * 10n ** 22n : 0n)).toString(), perRowCostYocto: (scale * 10n ** 20n).toString(), perCellCostYocto: (scale * 10n ** 19n).toString() },
-          activeAssignments: active.length, budgetYocto: job.budgetYocto, nowMs: Date.now(), deadlineAtMs: mission.deadlineAt,
+          costModel: { baseCostYocto: (scale * 10n ** 23n + (job.depth === 0 && (job.cleanBeforeProcessing || job.delegation) ? 15n * 10n ** 22n : 0n)).toString(), perRowCostYocto: (scale * 10n ** 20n).toString(), perCellCostYocto: (scale * 10n ** 19n).toString() },
+          activeAssignments: active, budgetYocto: job.budgetYocto, nowMs: Date.now(), deadlineAtMs: mission.deadlineAt,
           estimatedDurationMs: 1000 + rows * columnCount * (agent.strategy === "conservative" ? 3 : 2),
           bidId: `${job._id}:${agent.id}`,
         }));
@@ -84,6 +84,7 @@ async function run(ctx: MutationCtx, job: Doc<"jobs">): Promise<void> {
       else await next(ctx, job);
       return;
     }
+    for (const bid of bids) { if (!profiles.some(p => p.id === bid.agentId)) { const profile = await profileByIdentity(ctx, job.ownerId, bid.agentId); if (profile) profiles.push(profile); } }
     const history = await ctx.db.query("negotiations").withIndex("by_job", (q) => q.eq("jobId", job._id)).take(30);
     const candidates: Offer[] = [];
     for (const bid of bids) {
@@ -105,10 +106,10 @@ async function run(ctx: MutationCtx, job: Doc<"jobs">): Promise<void> {
     }
     const active = new Set<string>();
     for (const profile of profiles) {
-      const contracts = await ctx.db.query("contracts").withIndex("by_agent_state", (q) => q.eq("agentId", profile.id).eq("state", "active")).take(profile.capacity);
-      if (contracts.length >= profile.capacity) active.add(profile.id);
+      const assignments = await activeAssignmentsForProfile(ctx, job.ownerId, profile.id);
+      if (assignments >= profile.capacity) active.add(profile.id);
     }
-    const eligible = candidates.filter((b) => !active.has(b.agentId) && !awardPaymentBlock(job,b.agentId,b.priceYocto));
+    const eligible = candidates.filter((b) => activeProfiles.some(p => p.id === b.agentId) && !active.has(b.agentId) && !awardPaymentBlock(job,b.agentId,b.priceYocto));
     const ranked = value(rankBids({ budgetYocto: job.budgetYocto, availableDurationMs: Math.max(1, mission.deadlineAt - Date.now()),
       offers: eligible, reputationBps: eligible.map((b) => bids.find((stored) => stored._id === b.bidId)?.reputationBps ?? 5000), capabilityMatchBps: eligible.map(() => 10000) }));
     if (!ranked.length) { await unavailable(ctx, job, "No accepted offer meets current settlement configuration, the configured award cap, capacity and negotiation rules. Create a revised mission to try again."); return; }
@@ -126,12 +127,13 @@ async function run(ctx: MutationCtx, job: Doc<"jobs">): Promise<void> {
       await event(ctx, job, "DEADLINE_REVIEW", "Committed work passed its deadline and requires a human decision."); return;
     }
     const child = await ctx.db.query("jobs").withIndex("by_parent", (q) => q.eq("parentId", job._id)).unique();
-    if (job.depth === 0 && job.cleanBeforeProcessing && !child) {
+    if (job.depth === 0 && (job.cleanBeforeProcessing || job.delegation) && !child) {
       const contract = await ctx.db.query("contracts").withIndex("by_job", (q) => q.eq("jobId", job._id)).unique();
       if (!contract) throw new ConvexError("NO_CONTRACT");
-      const source = value(parseBoundedCsv(job.inputCsv));
+      const plan = value(validateDelegation(job));
+      if (!plan) throw new ConvexError("DELEGATION_PLAN_REQUIRED");
       const budgetYocto = (BigInt(contract.amountYocto) * 45n / 100n).toString();
-      const childId = await ctx.runMutation(internal.workflow.subcontract, { parentId: job._id, budgetYocto, options: { columns: source.rawHeader, caseMode: "preserve" } });
+      const childId = await ctx.runMutation(internal.workflow.subcontract, { parentId: job._id, budgetYocto, options: delegationOptions(plan) });
       await ctx.db.patch(job._id, { workerVersion: (job.workerVersion ?? 0) + 1 });
       await ctx.scheduler.runAfter(0, internal.economyWorker.step, { jobId: childId, version: 0 }); return;
     }
@@ -158,7 +160,12 @@ async function run(ctx: MutationCtx, job: Doc<"jobs">): Promise<void> {
     const child = await ctx.db.query("jobs").withIndex("by_parent", (q) => q.eq("parentId", job._id)).unique();
     const dependency = child ? await ctx.db.query("deliverables").withIndex("by_job", (q) => q.eq("jobId", child._id)).order("desc").first() : null;
     if (child && (child.state !== "approved" || dependency?._id !== deliverable.dependencyDeliverableId)) throw new ConvexError("DEPENDENCY_OUTPUT_NOT_BOUND");
-    const inputCsv = dependency?.content ?? job.inputCsv;
+    let inputCsv = job.inputCsv;
+    if (child && dependency) {
+      const plan = value(validateDelegation(job)) ?? (!job.delegation && job.serviceType === "csv_summary" && child.serviceType === "csv_normalize" ? {serviceType:"csv_normalize" as const,columns:child.options.columns,caseMode:child.options.caseMode ?? "preserve" as const} : null);
+      if (!plan || child.serviceType !== plan.serviceType) throw new ConvexError("DEPENDENCY_PLAN_MISMATCH");
+      inputCsv = value(childInputCsv(plan, child.inputCsv, dependency.format, dependency.content));
+    }
     const request = serviceRequest(job.serviceType, inputCsv, job.serviceType === "csv_normalize" ? { columns: job.options.columns, caseMode: job.options.caseMode ?? "preserve" } : job.options);
     const actual = job.serviceType === "csv_normalize"
       ? { ...JSON.parse(deliverable.verificationPayload), csv: deliverable.content }

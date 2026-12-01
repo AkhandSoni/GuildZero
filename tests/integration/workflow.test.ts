@@ -369,7 +369,10 @@ it("binds parent submission to approved child output and restores unused allocat
     bidId: childBid,
     selectionReason: "test",
   });
-  const childOutput = "product,units\nBag,3";
+  // The dependency reader independently checks source fidelity, even for this lifecycle fixture.
+  const executedChild = runService({serviceType:"csv_normalize",inputCsv:s.input.inputCsv,options:{columns:["product"],caseMode:"preserve"}});
+  if (!executedChild.ok || executedChild.value.serviceType !== "csv_normalize") throw new Error("Child fixture did not execute");
+  const childOutput = executedChild.value.csv;
   const dependencyDeliverableId = await s.t.mutation(internal.workflow.submit, {
     jobId: child,
     format: "csv",

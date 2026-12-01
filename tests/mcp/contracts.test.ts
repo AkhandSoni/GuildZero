@@ -57,5 +57,5 @@ it("accepts every expansion tool input and keeps discovery synchronized", () => 
   expect(schema.safeParse({...validMission,serviceType,options}).success).toBe(true);
   expect(schema.safeParse({...validMission,serviceType,options:{...options,ownerId:"forged"}}).success).toBe(false);
  }
- expect(SERVICE_TYPES).toHaveLength(11);
+ expect(SERVICE_TYPES).toHaveLength(15);
 });

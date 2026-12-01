@@ -37,6 +37,7 @@ import type * as paymentRecoveryHelpers from "../paymentRecoveryHelpers.js";
 import type * as paymentRecoveryWorker from "../paymentRecoveryWorker.js";
 import type * as paymentWorker from "../paymentWorker.js";
 import type * as payments from "../payments.js";
+import type * as personalAgents from "../personalAgents.js";
 import type * as publicMarket from "../publicMarket.js";
 import type * as retention from "../retention.js";
 import type * as security from "../security.js";
@@ -80,6 +81,7 @@ declare const fullApi: ApiFromModules<{
   paymentRecoveryWorker: typeof paymentRecoveryWorker;
   paymentWorker: typeof paymentWorker;
   payments: typeof payments;
+  personalAgents: typeof personalAgents;
   publicMarket: typeof publicMarket;
   retention: typeof retention;
   security: typeof security;

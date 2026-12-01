@@ -1,3 +1,9 @@
+import { prepareDelegatedInput } from "../lib/delegation";
+import { isBusinessService, serviceRequest, validateBusinessInput } from "../lib/economy/business-input";
+import type { BusinessRequest } from "../lib/economy/types";
+import { profilesForOwner } from "./agentPolicies";
+import { isJsonService, validateJsonInput } from "../lib/economy/json-input";
+import type { JsonRequest } from "../lib/economy/json-types";
 import { activePaymentCap } from "../lib/settlement/policy";
 import { ConvexError, v } from "convex/values";
 import { internalMutation, httpAction, type MutationCtx } from "./_generated/server";
@@ -12,13 +18,8 @@ import { quote, bindingReason } from "./paymentHelpers";
 import { currentAttempt, recoveryEnabled } from "./paymentRecoveryHelpers";
 import { missionProjection, jobReference, jobProjection, paymentProjection, resultProjection, safeEventDetail } from "./mcpProjections";
 import { publicBid, publicContract, publicEvent, publicNegotiation } from "./publicMarket";
-import { PUBLIC_AGENTS } from "../lib/agent-directory";
 import { SERVICE_TYPES, SERVICE_LABELS } from "../lib/services";
 import { validateMission } from "../lib/missions";
-import { parseBoundedCsv } from "../lib/economy/csv-input";
-import { validateServiceOptions } from "../lib/economy/contracts";
-import { isBusinessService, serviceRequest, validateBusinessInput } from "../lib/economy/business-input";
-import type { BusinessRequest } from "../lib/economy/types";
 
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
@@ -95,15 +96,15 @@ export const dispatch = internalMutation({args: {digest: v.string(), request: v.
   let data: unknown;
   switch (tool) {
     case "guildzero_list_services": {
-      const optionNames = {csv_normalize:["columns","caseMode"],csv_summary:["columns"],csv_validate:["columns","numericColumns"],csv_reconcile:["columns","keyColumn","comparisonCsv"],csv_report:["columns","groupBy"],csv_dedupe:["columns"],csv_map:["columns","targetColumns"],csv_filter:["columns","filterColumn","operator","value"],csv_join:["columns","keyColumn","comparisonCsv","joinMode"],csv_compute:["columns","outputColumn","operation"],csv_period:["columns","dateColumn","period"]};
-      data = {services:SERVICE_TYPES.map(id => ({id,label:SERVICE_LABELS[id],requiredDatasets:(id === "csv_reconcile" || id === "csv_join") ? 2 : 1,options:optionNames[id],outputFormats:id === "csv_normalize" ? ["csv"] : ["json"]})),limits:{csvBytes:65536,rows:500,columns:32,deliverableBytes:131072,maxAutomatedAwardYocto:activePaymentCap().toString(),maxTransferYocto:activePaymentCap().toString()}};
+      const optionNames = {csv_normalize:["columns","caseMode"],csv_summary:["columns"],csv_validate:["columns","numericColumns"],csv_reconcile:["columns","keyColumn","comparisonCsv"],csv_report:["columns","groupBy"],csv_dedupe:["columns"],csv_map:["columns","targetColumns"],csv_filter:["columns","filterColumn","operator","value"],csv_join:["columns","keyColumn","comparisonCsv","joinMode"],csv_compute:["columns","outputColumn","operation"],csv_period:["columns","dateColumn","period"],json_extract:["paths","targetColumns"],json_validate:["rules"],json_compare:["comparisonJson"],json_events:["typePath","idPath","timestampPath"]};
+      data = {services:SERVICE_TYPES.map(id => ({id,label:SERVICE_LABELS[id],requiredDatasets:(id === "csv_reconcile" || id === "csv_join" || id === "json_compare") ? 2 : 1,options:optionNames[id],outputFormats:id === "csv_normalize" ? ["csv"] : ["json"]})),limits:{csvBytes:65536,rows:500,columns:32,deliverableBytes:131072,maxAutomatedAwardYocto:activePaymentCap().toString(),maxTransferYocto:activePaymentCap().toString()}};
       break;
     }
     case "guildzero_list_agents": {
       const rows = principal.missionIds ? (await Promise.all(principal.missionIds.map(id => ctx.db.query("jobs").withIndex("by_mission",q=>q.eq("missionId",id)).take(3)))).flat().filter(row=>row.ownerId===principal.ownerId).sort((a,b)=>b._creationTime-a._creationTime)
         : await ctx.db.query("jobs").withIndex("by_owner",q=>q.eq("ownerId",principal.ownerId)).order("desc").take(101);
       const history = (await Promise.all(rows.slice(0,100).map(row=>ctx.db.query("reputationEvents").withIndex("by_job",q=>q.eq("jobId",row._id)).take(1)))).flat();
-      data = {agents: PUBLIC_AGENTS.map(profile=>({...profile,totalDelta:history.filter(row=>row.agentId===profile.id).reduce((sum,row)=>sum+row.delta,0),historyWindow:"latest-100-owner-jobs",truncated:rows.length>100})),capacityIsAvailability:false}; break;
+      data = {agents: (await profilesForOwner(ctx,principal.ownerId)).map(profile=>({id:profile.id,name:profile.name,role:profile.role,capabilities:profile.capabilities,strategy:profile.strategy,capacity:profile.capacity,totalDelta:history.filter(row=>row.agentId===profile.id).reduce((sum,row)=>sum+row.delta,0),historyWindow:"latest-100-owner-jobs",truncated:rows.length>100})),capacityIsAvailability:false}; break;
     }
     case "guildzero_create_mission": {
       if (principal.missionIds) return deny("SCOPE_DENIED");
@@ -114,13 +115,12 @@ export const dispatch = internalMutation({args: {digest: v.string(), request: v.
       if (existing) { if (existing.fingerprint !== fingerprint) return deny("REQUEST_ID_CONFLICT"); data={missionId:existing.missionId,state:"draft"}; break; }
       // Validate service-specific semantic constraints before creating a draft.
       try { validateMission(brief); } catch { return deny("INVALID_INPUT"); }
-      const csv = parseBoundedCsv(brief.inputCsv);
-      if (!csv.ok) return deny("INVALID_INPUT");
-      const options = validateServiceOptions(brief.serviceType,brief.options,csv.value.rawHeader);
-      if (!options.ok) return deny("INVALID_INPUT");
-      if (isBusinessService(brief.serviceType)) {
-        const valid = validateBusinessInput(serviceRequest(brief.serviceType,brief.inputCsv,options.value) as BusinessRequest);
-        if (!valid.ok) return deny("INVALID_INPUT");
+      if(isJsonService(brief.serviceType)){
+        const valid=validateJsonInput(brief as JsonRequest);if(!valid.ok)return deny("INVALID_INPUT");
+      }
+      if(!isJsonService(brief.serviceType)&&isBusinessService(brief.serviceType)){
+        const prepared=prepareDelegatedInput(brief);if(!prepared.ok)return deny("INVALID_INPUT");
+        const valid=validateBusinessInput(serviceRequest(brief.serviceType,prepared.value.inputCsv,brief.options) as BusinessRequest);if(!valid.ok)return deny("INVALID_INPUT");
       }
       const missionId = await createOwned(ctx,brief,principal.ownerId);
       await ctx.db.insert("mcpRequests",{ownerId:principal.ownerId,integrationId:principal._id,requestId,fingerprint,missionId,createdAt:Date.now()});

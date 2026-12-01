@@ -2,7 +2,7 @@ import { deliveryAccess } from "./deliveryAccess";
 import { query } from "./_generated/server";
 import { v } from "convex/values";
 import { user } from "./ownership";
-import { PUBLIC_AGENTS } from "../lib/agent-directory";
+import { profilesForOwner, profileByIdentity, publicProfile, activeAssignmentsForProfile, profileFamilyIdentities } from "./agentPolicies";
 import { publicBid, publicContract, publicEvent } from "./publicMarket";
 export const overview = query({
   args: {},
@@ -86,8 +86,10 @@ export const agent = query({
   args: { agentId: v.string() },
   handler: async (ctx, { agentId }) => {
     const ownerId = await user(ctx);
-    const profile = PUBLIC_AGENTS.find((a) => a.id === agentId);
+    const privateProfile = await profileByIdentity(ctx,ownerId,agentId);
+    const profile = privateProfile ? publicProfile(privateProfile) : null;
     if (!profile) return null;
+    const family = new Set(await profileFamilyIdentities(ctx, ownerId, agentId));
     const jobs = await ctx.db
       .query("jobs")
       .withIndex("by_owner", (q) => q.eq("ownerId", ownerId))
@@ -104,7 +106,7 @@ export const agent = query({
       )
     )
       .flat()
-      .filter((c) => c.agentId === agentId);
+      .filter((c) => family.has(c.agentId));
     const reputation = (
       await Promise.all(
         jobs.slice(0, 100).map((j) =>
@@ -116,7 +118,7 @@ export const agent = query({
       )
     )
       .flat()
-      .filter((r) => r.agentId === agentId);
+      .filter((r) => family.has(r.agentId));
     return {
       profile,
       contracts: contracts.map(publicContract),
@@ -126,3 +128,25 @@ export const agent = query({
     };
   },
 });
+
+
+/** Compare the actual provider roster; return aggregate workload and this owner's recent outcomes only. */
+export const agents = query({args:{},handler:async ctx=>{
+ const ownerId=await user(ctx);
+ const builtinAndActive=await profilesForOwner(ctx,ownerId);
+ const personal=await ctx.db.query('personalAgents').withIndex('by_owner',q=>q.eq('ownerId',ownerId)).take(5);
+ const paused=await Promise.all(personal.filter(p=>!p.active).map(async p=>({profile:await profileByIdentity(ctx,ownerId,`pa-${p._id}-v${p.revision}`),active:false})));
+ const rows=[...builtinAndActive.map(profile=>({profile,active:true})),...paused];
+ const jobs=await ctx.db.query('jobs').withIndex('by_owner',q=>q.eq('ownerId',ownerId)).order('desc').take(101);
+ const ownerContracts=(await Promise.all(jobs.slice(0,100).map(j=>ctx.db.query("contracts").withIndex("by_job",q=>q.eq("jobId",j._id)).take(1)))).flat();
+ const ownerBids=(await Promise.all(jobs.slice(0,100).map(j=>ctx.db.query("bids").withIndex("by_job",q=>q.eq("jobId",j._id)).take(20)))).flat();
+ const ownerReputation=(await Promise.all(jobs.slice(0,100).map(j=>ctx.db.query("reputationEvents").withIndex("by_job",q=>q.eq("jobId",j._id)).take(1)))).flat();
+ return Promise.all(rows.map(async({profile,active})=>{
+  if(!profile)throw new Error('AGENT_NOT_FOUND');
+  const family=new Set(await profileFamilyIdentities(ctx,ownerId,profile.id));
+  const outcomes=ownerContracts.filter(c=>family.has(c.agentId)&&c.state==='completed');
+  const activeAssignments=await activeAssignmentsForProfile(ctx,ownerId,profile.id);
+  const latest=ownerBids.filter(b=>family.has(b.agentId)).sort((a,b)=>b.createdAt-a.createdAt)[0];
+  return {profile:publicProfile(profile),active,personal:profile.id.startsWith('pa-'),activeAssignments,completedRecent:outcomes.length,reputationDelta:ownerReputation.filter(r=>family.has(r.agentId)).reduce((sum,r)=>sum+r.delta,0),lastQuoteYocto:latest?.priceYocto??null,historyTruncated:jobs.length>100};
+ }));
+}});

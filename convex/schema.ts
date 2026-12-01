@@ -1,11 +1,12 @@
 import { legacyAuthTables } from "./legacyAuthSchema";
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
-import { jobState, optionsValidator, checkValidator, scoreValidator } from "./marketModel";
+import { jobState, delegationValidator, optionsValidator, checkValidator, scoreValidator } from "./marketModel";
 import { paymentState, attemptPhase } from "./paymentModel";
 import { mcpScope } from "./mcpPolicy";
 import { SERVICE_TYPES } from "../lib/services";
 export const missionFields = {
+  delegation: v.optional(delegationValidator),
   cleanBeforeProcessing: v.optional(v.boolean()),
   requiresHumanReview: v.optional(v.boolean()),
   options: v.optional(optionsValidator),
@@ -18,6 +19,14 @@ export const missionFields = {
 };
 export default defineSchema({
   ...legacyAuthTables,
+  personalAgents: defineTable({
+    ownerId: v.id("users"), active: v.boolean(), revision: v.number(), createdAt: v.number(), updatedAt: v.number(),
+    versions: v.array(v.object({
+      name:v.string(), capabilities:v.array(v.union(...SERVICE_TYPES.map(v.literal))),
+      strategy:v.union(v.literal("aggressive"),v.literal("balanced"),v.literal("conservative")),
+      reservePriceYocto:v.string(),capacity:v.number(),
+    })),
+  }).index("by_owner",["ownerId"]),
   mcpIntegrations: defineTable({
     ownerId: v.id("users"), clientId: v.string(), label: v.string(), digest: v.string(),
     scopes: v.array(mcpScope), missionIds: v.optional(v.array(v.id("missions"))),
@@ -117,7 +126,8 @@ export default defineSchema({
     workerVersion: v.optional(v.number()),
     workerError: v.optional(v.string()),
     retryCount: v.optional(v.number()),
-    cleanBeforeProcessing: v.optional(v.boolean()),
+    delegation: v.optional(delegationValidator),
+  cleanBeforeProcessing: v.optional(v.boolean()),
     requiresHumanReview: v.optional(v.boolean()),
     ownerId: v.id("users"),
     missionId: v.id("missions"),
