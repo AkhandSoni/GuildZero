@@ -53,3 +53,46 @@ it('requires both exact parent/child offline receipts before releasing mapped an
  await s.owner.mutation(api.retention.removeContent,{missionId:s.missionId,confirm:'REMOVE_DATASET_AND_OUTPUTS'});
  expect((await s.owner.query(api.missions.get,{id:s.missionId})).delegation).toBeUndefined();expect((await s.t.run(ctx=>ctx.db.get(s.id)))!.delegation).toBeUndefined();
 });
+
+it("awards funded delegation when only the owner's personal specialist has a configured recipient", async () => {
+ vi.useFakeTimers();
+ vi.stubEnv("NEAR_NETWORK", "testnet");
+ vi.stubEnv("NEAR_OPERATOR_ACCOUNT_ID", "operator.testnet");
+ vi.stubEnv("NEAR_PRIVATE_KEY", "offline-fixture-only");
+ vi.stubEnv("NEAR_SETTLEMENT_ENABLED", "true");
+ vi.stubEnv("NEAR_DEMO_ALLOWANCES_REQUIRED", "false");
+
+ const t = testBackend(schema, modules);
+ const ownerId = await t.run(ctx => ctx.db.insert("users", { email: "funded-delegation@example.test" }));
+ const owner = await asUser(t, ownerId);
+ const specialistId = await owner.mutation(api.personalAgents.create, {
+  name: "Personal mapper",
+  capabilities: ["csv_map"],
+  strategy: "balanced",
+  capacity: 1,
+  priceFloorYocto: "1",
+ });
+ const specialist = `pa-${specialistId}-v1`;
+ const parentProvider = "stats-core";
+ vi.stubEnv("NEAR_AGENT_RECIPIENTS_JSON", JSON.stringify({
+  [parentProvider]: "stats-core.testnet",
+  [specialist]: "personal-mapper.testnet",
+ }));
+
+ const missionId = await owner.mutation(api.missions.create, { ...fixtures[1], deadlineAt: Date.now() + 86400000 });
+ expect(await owner.query(api.jobs.preflight, { missionId })).toMatchObject({ blocked: false });
+ const jobId = await owner.mutation(api.jobs.start, { missionId });
+ // Use an eligible offer large enough for the specialist's 45% allocation.
+ await t.mutation(internal.workflow.recordBid, {
+  jobId, agentId: parentProvider, priceYocto: "900000000000000000000000",
+  minimumYocto: "400000000000000000000000", etaMs: 1000, rationale: "Offline award fixture",
+ });
+ await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+ const parent = await owner.query(api.jobs.detail, { id: jobId });
+ expect(parent.job.state).toBe("approved");
+ expect(parent.children).toHaveLength(1);
+ const child = await owner.query(api.jobs.detail, { id: parent.children[0]._id });
+ expect(child.contracts[0]?.agentId).toBe(specialist);
+ expect(parent.delivery).toMatchObject({ released: false, requiredPayments: 2, confirmedPayments: 0 });
+});

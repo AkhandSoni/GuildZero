@@ -3,22 +3,30 @@ import { allowanceSnapshot, allowanceDenials } from "./allowanceHelpers";
 import type { QueryCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { configuration, activePaymentCap, testnetAccount } from "../lib/settlement/policy";
-import { PUBLIC_AGENTS } from "../lib/agent-directory";
+import type { AgentProfile } from "../lib/agents";
 import { profilesForOwner } from "./agentPolicies";
 import { validateDelegation } from "../lib/delegation";
 import type { ServiceType } from "../lib/services";
 import { allowanceRequired } from "../lib/settlement/allowance";
-export function awardPaymentBlock(job: Pick<Doc<"jobs">,"engineManaged"|"serviceType"|"cleanBeforeProcessing"|"delegation"|"inputCsv"|"unfundedPreviewAcknowledged">, agentId: string, price: string) {
+function hasConfiguredRecipient(config: ReturnType<typeof configuration>, agentId: string) {
+  const recipient = config.recipients[agentId];
+  return typeof recipient === "string" && testnetAccount(recipient) && recipient !== config.sender;
+}
+
+function hasConfiguredProvider(config: ReturnType<typeof configuration>, profiles: readonly AgentProfile[], service: ServiceType) {
+  return profiles.some(profile => profile.capabilities.includes(service) && hasConfiguredRecipient(config, profile.id));
+}
+
+export function awardPaymentBlock(job: Pick<Doc<"jobs">,"engineManaged"|"serviceType"|"cleanBeforeProcessing"|"delegation"|"inputCsv"|"unfundedPreviewAcknowledged">, agentId: string, price: string, profiles: readonly AgentProfile[]) {
   if (!job.engineManaged) return null; // Existing legacy orchestration is not silently repriced.
   if (!/^[1-9]\d{0,27}$/.test(price) || BigInt(price) > activePaymentCap()) return "AWARD_EXCEEDS_SETTLEMENT_CAP";
   if (job.unfundedPreviewAcknowledged) return null;
   try {
     const config=configuration();
-    const recipient=config.recipients[agentId];
-    if (!config.enabled || typeof recipient!=="string" || !testnetAccount(recipient) || recipient===config.sender) return "SETTLEMENT_NOT_READY";
+    if (!config.enabled || !hasConfiguredRecipient(config, agentId)) return "SETTLEMENT_NOT_READY";
     const plan = validateDelegation(job);
     if (!plan.ok) return "DELEGATION_CONFIGURATION_INVALID";
-    if (plan.value && !PUBLIC_AGENTS.some(agent=>agent.capabilities.some(capability => capability === plan.value!.serviceType) && typeof config.recipients[agent.id]==="string" && testnetAccount(config.recipients[agent.id] as string) && config.recipients[agent.id]!==config.sender)) return "CLEANING_RECIPIENT_NOT_READY";
+    if (plan.value && !hasConfiguredProvider(config, profiles, plan.value.serviceType)) return "CLEANING_RECIPIENT_NOT_READY";
     return null;
   } catch { return "SETTLEMENT_NOT_READY"; }
 }
@@ -30,7 +38,7 @@ export async function settlementReadiness(ctx: QueryCtx, mission: Doc<"missions"
     sender=testnetAccount(config.sender)?config.sender:null;
     if (!config.enabled) reasons.push("Testnet settlement is disabled or its operator signing configuration is incomplete.");
     const profiles=await profilesForOwner(ctx, mission.ownerId);
-    const configured=(service:ServiceType)=>profiles.some(agent=>agent.capabilities.some(capability => capability === service) && typeof config.recipients[agent.id]==="string" && testnetAccount(config.recipients[agent.id] as string) && config.recipients[agent.id]!==config.sender);
+    const configured = (service: ServiceType) => hasConfiguredProvider(config, profiles, service);
     if (!configured(mission.serviceType)) reasons.push("No eligible seller has a valid testnet recipient for this service.");
     const plan = validateDelegation(mission);
     if (!plan.ok) reasons.push("Specialist delegation configuration is invalid.");

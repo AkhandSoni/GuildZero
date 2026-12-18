@@ -109,7 +109,7 @@ async function run(ctx: MutationCtx, job: Doc<"jobs">): Promise<void> {
       const assignments = await activeAssignmentsForProfile(ctx, job.ownerId, profile.id);
       if (assignments >= profile.capacity) active.add(profile.id);
     }
-    const eligible = candidates.filter((b) => activeProfiles.some(p => p.id === b.agentId) && !active.has(b.agentId) && !awardPaymentBlock(job,b.agentId,b.priceYocto));
+    const eligible = candidates.filter((b) => activeProfiles.some(p => p.id === b.agentId) && !active.has(b.agentId) && !awardPaymentBlock(job, b.agentId, b.priceYocto, activeProfiles));
     const ranked = value(rankBids({ budgetYocto: job.budgetYocto, availableDurationMs: Math.max(1, mission.deadlineAt - Date.now()),
       offers: eligible, reputationBps: eligible.map((b) => bids.find((stored) => stored._id === b.bidId)?.reputationBps ?? 5000), capabilityMatchBps: eligible.map(() => 10000) }));
     if (!ranked.length) { await unavailable(ctx, job, "No accepted offer meets current settlement configuration, the configured award cap, capacity and negotiation rules. Create a revised mission to try again."); return; }

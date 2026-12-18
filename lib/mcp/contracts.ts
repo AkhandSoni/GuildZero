@@ -26,7 +26,7 @@ const column = z.string().min(1).max(65_536);
 const columns = z.array(column).min(1).max(32).refine(value => new Set(value).size === value.length, "Duplicate columns");
 const delegation = z.strictObject({serviceType:z.enum(["csv_normalize","csv_dedupe","csv_map"]),columns,targetColumns:columns.optional(),caseMode:z.enum(["preserve","lowercase"]).optional()});
 const jsonColumns=z.array(column).length(0);
-const pointer=z.string().min(1).max(200);
+const pointer = z.string().min(1).max(256);
 const jsonRule=z.strictObject({path:pointer,type:z.enum(["string","number","boolean","object","array","null"]),required:z.boolean(),allowedValues:z.array(z.union([z.string().max(1000),z.number().finite(),z.boolean(),z.null()])).max(32).optional()});
 const commonMissionInput = {delegation:delegation.optional(),
   requestId: z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/), title: z.string().trim().min(1).max(100), inputCsv: csv,

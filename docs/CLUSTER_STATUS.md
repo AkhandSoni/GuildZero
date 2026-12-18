@@ -522,3 +522,11 @@ Implemented the owner-approved next feature increment on `feat/personal-agent-ne
 Final checks: **486 tests in 56 files pass**; separate integration run **255 tests in 30 files pass**. Lint, typecheck, production build, MCP build/spawned protocol tests, 33-asset client scan, zero-vulnerability npm audit and whitespace checks pass. **24 distinct production browser scenarios pass** with real local Convex Auth and persisted state, including all four new feature journeys and the original flows. The full 25-scenario run passed 22, skipped the opt-in MCP live scenario, and found two stale/ambiguous test selectors (Next route-announcer alert and the renamed input-data source heading); both corrected scenarios passed a focused two-test rerun. Earlier integration repaired legacy cleaning labels and explicit control names. No live transfer, provider recipient provisioning, retry activation, cloud hosting or merge was performed. Payment-release fixtures remain explicitly offline evidence.
 
 Next gate: review the new draft PR. Public provider listings, arbitrary/external workload hosting and successor settlement require their own authorization/design and are not implemented by this increment.
+
+## PR #55 review fixes — 2026-12-18
+
+Aligned personal specialist eligibility across launch and award, expanded the MCP pointer limit to 256 characters, preserved specialist case handling when editing drafts, and bounded comparison examples by serialized output size. Updated Convex to 1.52.0 and cross-spawn to 7.1.2 after a fresh audit.
+
+Validation on Node 24.22.3: 489 tests across 56 files, lint, typecheck, production and MCP builds, a 33-asset client scan, and an npm audit with zero findings. All five network-expansion browser scenarios passed against an isolated loopback Convex backend using real authentication. The funded delegation regression uses an offline award fixture and sends no transfer.
+
+The authorized merge target is PR #54's branch, `feat/deterministic-agent-expansion`. Promotion of the stack requires separate approval.

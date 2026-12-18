@@ -19,6 +19,20 @@ describe('strict JSON services',()=>{
  it('labels type changes and shortened scalar previews explicitly',()=>{expect(result({serviceType:'json_compare',inputCsv:'{"x":false}',options:{columns:[],comparisonJson:'{"x":"false"}'}})).toMatchObject({differences:[{path:'/x',before:'false',after:'false',beforeType:'boolean',afterType:'string',valuesTruncated:false}]});const out=result({serviceType:'json_compare',inputCsv:JSON.stringify({x:'a'.repeat(90)}),options:{columns:[],comparisonJson:JSON.stringify({x:'b'.repeat(90)})}});expect(out).toMatchObject({differences:[{before:'a'.repeat(80),after:'b'.repeat(80),valuesTruncated:true}]});});
  it('reports identical documents without artificial differences',()=>{expect(result({serviceType:'json_compare',inputCsv:'{"b":2,"a":1}',options:{columns:[],comparisonJson:'{"a":1,"b":2}'}})).toMatchObject({counts:{added:0,removed:0,changed:0},differences:[],differencesTruncated:false});});
  it('counts all compare differences beyond the displayed first hundred',()=>{const request:JsonRequest={serviceType:'json_compare',inputCsv:JSON.stringify(Array.from({length:200},(_,i)=>i)),options:{columns:[],comparisonJson:JSON.stringify(Array.from({length:200},(_,i)=>i+1))}};const out=result(request);expect(out).toMatchObject({counts:{changed:200},differencesTruncated:true});if(out.serviceType==='json_compare')expect(out.differences).toHaveLength(100);});
+ it('keeps complete comparison counts when escaped paths exceed the report byte budget', () => {
+   const document = (value: number) => {
+     let nodes: unknown = Array(100).fill(value);
+     for (let depth = 0; depth < 7; depth++) nodes = { ["/".repeat(100)]: nodes };
+     return JSON.stringify(nodes);
+   };
+   const output = result({
+     serviceType: "json_compare",
+     inputCsv: document(0),
+     options: { columns: [], comparisonJson: document(1) },
+   });
+   expect(output).toMatchObject({ counts: { changed: 100 }, differencesTruncated: true });
+   expect(new TextEncoder().encode(JSON.stringify(output)).length).toBeLessThanOrEqual(128 * 1024);
+ });
  it('summarizes real event types, duplicate occurrences and exact UTC dates',()=>{const request:JsonRequest={serviceType:'json_events',inputCsv:JSON.stringify([{type:'open',id:'a',time:'2024-02-29T10:00:00.000Z'},{type:'close',id:'b',time:'2024-03-01T10:00:00.000Z'},{type:'open',id:'a',time:'2024-02-29T12:00:00.000Z'}]),options:{columns:[],typePath:'/type',idPath:'/id',timestampPath:'/time'}};expect(result(request)).toEqual({serviceType:'json_events',format:'json',rowCount:3,columns:[],types:[{type:'close',count:1},{type:'open',count:2}],duplicateIds:1,days:[{day:'2024-02-29',count:2},{day:'2024-03-01',count:1}],firstTimestamp:'2024-02-29T10:00:00.000Z',lastTimestamp:'2024-03-01T10:00:00.000Z'});for(const time of ['2023-02-29T00:00:00.000Z','2024-01-01','2024-01-01T00:00:00Z','2024-01-01T00:00:00.000+00:00'])expect(runService({...request,inputCsv:JSON.stringify([{type:'x',id:'a',time}])}).ok).toBe(false);});
  it('denies malformed/tampered outputs and honors subjective review',()=>{const out=result(extract);for(const deliverable of [{...out,rowCount:99},{...out,ownerId:'fake'},null,{...out,rows:[['invented',12,true]]}]){const r=verifyDeliverable({request:extract,deliverable});expect(r.ok&&r.value.verdict).toBe('fail');}const r=verifyDeliverable({request:extract,deliverable:out,acceptanceCriteria:'Owner decides additional requirements'});expect(r.ok&&r.value.verdict).toBe('needs_human');});
  it('bounds expansion before executing and never accepts empty record sets',()=>{const large:JsonRequest={serviceType:'json_extract',inputCsv:JSON.stringify([{large:'x'.repeat(8000)}]),options:{columns:[],paths:Array.from({length:32},(_,i)=>'/large/'+i),targetColumns:Array.from({length:32},(_,i)=>'x'+i)}};expect(runService({...large,inputCsv:'[]'}).ok).toBe(false);const source={a:{v:'x'.repeat(8000)}};const paths=Array.from({length:25},(_,i)=>'/a'+i);const input=Object.fromEntries(paths.map((p)=>[p.slice(1),source.a.v]));expect(runService({...large,inputCsv:JSON.stringify([input]),options:{columns:[],paths,targetColumns:paths.map((_,i)=>'x'+i)}}).ok).toBe(false);});

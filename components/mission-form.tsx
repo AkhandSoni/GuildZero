@@ -67,9 +67,10 @@ export function MissionForm({
   const [delegateType,setDelegateType]=useState(initial?.delegation?.serviceType??"");
   const [delegateColumns,setDelegateColumns]=useState(initial?.delegation?.columns.join("\n")??"");
   const [delegateTargets,setDelegateTargets]=useState(initial?.delegation?.targetColumns?.join("\n")??"");
+  const [delegateCaseMode, setDelegateCaseMode] = useState<"preserve" | "lowercase">(initial?.delegation?.caseMode ?? "preserve");
   const lines=(value:string)=>value.split("\n").map(s=>s.trim()).filter(Boolean);
   let jsonRules:unknown;try{jsonRules=JSON.parse(jsonDraft.rules);}catch{jsonRules=null;}
-  const delegation = delegateType ? {serviceType:delegateType,columns:lines(delegateColumns),...(delegateType==="csv_map"?{targetColumns:lines(delegateTargets)}:{}),...(delegateType==="csv_normalize"?{caseMode:"preserve" as const}:{})} as DelegationSpec : undefined;
+  const delegation = delegateType ? {serviceType:delegateType,columns:lines(delegateColumns),...(delegateType==="csv_map"?{targetColumns:lines(delegateTargets)}:{}),...(delegateType==="csv_normalize"?{caseMode:delegateCaseMode}:{})} as DelegationSpec : undefined;
   const processingOptions: ServiceOptions = serviceType === "json_extract" ? {columns:[],paths:lines(jsonDraft.paths),targetColumns:lines(jsonDraft.targetColumns)}
     : serviceType === "json_validate" ? {columns:[],rules:jsonRules} as ServiceOptions
     : serviceType === "json_compare" ? {columns:[],comparisonJson:jsonDraft.comparisonJson}
@@ -109,7 +110,7 @@ export function MissionForm({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const snapshot = JSON.stringify({ title, budget, criteria, caseMode, cleanFirst, humanReview, csv, serviceType, selectedColumns, deadline, business, expansion, jsonDraft, delegateType, delegateColumns, delegateTargets });
+  const snapshot = JSON.stringify({ title, budget, criteria, caseMode, cleanFirst, humanReview, csv, serviceType, selectedColumns, deadline, business, expansion, jsonDraft, delegateType, delegateColumns, delegateTargets, delegateCaseMode });
   const [baseline, setBaseline] = useState(snapshot);
   const dirty = snapshot !== baseline;
   const guard = useUnsavedMission(dirty);
@@ -321,7 +322,43 @@ export function MissionForm({
           {error}
         </p>
       )}
-      {["csv_summary","csv_report","csv_period"].includes(serviceType) && <fieldset className="grid gap-3"><legend>Hire a specialist first</legend><label className="field">Specialist task<select aria-label="Specialist task" className="control" value={delegateType} onChange={e=>{setDelegateType(e.target.value);if(e.target.value)setCleanFirst(false);}}><option value="">No specialist</option><option value="csv_normalize">Normalize text</option><option value="csv_dedupe">Remove exact duplicates</option><option value="csv_map">Select and rename columns</option></select></label>{delegateType&&<><label className="field">Specialist columns<textarea className="control" value={delegateColumns} onChange={e=>setDelegateColumns(e.target.value)} maxLength={4000}/><span className="muted text-xs">One exact source column per line. Dedupe uses these as a compound key. Configure the main task using the resulting column names.</span></label>{delegateType==="csv_map"&&<label className="field">Specialist output names<textarea className="control" value={delegateTargets} onChange={e=>setDelegateTargets(e.target.value)} maxLength={4000}/><span className="muted text-xs">One name per selected column. Include all columns needed by the main task.</span></label>}<p className="muted text-sm">One specialist is hired within the main award. Its independently verified output becomes the main task input. Both required payments must confirm before full delivery.</p></>}</fieldset>}
+      {["csv_summary", "csv_report", "csv_period"].includes(serviceType) && (
+        <fieldset className="grid gap-3">
+          <legend>Hire a specialist first</legend>
+          <label className="field">Specialist task
+            <select aria-label="Specialist task" className="control" value={delegateType} onChange={event => {
+              setDelegateType(event.target.value);
+              if (event.target.value) setCleanFirst(false);
+            }}>
+              <option value="">No specialist</option>
+              <option value="csv_normalize">Normalize text</option>
+              <option value="csv_dedupe">Remove exact duplicates</option>
+              <option value="csv_map">Select and rename columns</option>
+            </select>
+          </label>
+          {delegateType && <>
+            <label className="field">Specialist columns
+              <textarea className="control" value={delegateColumns} onChange={event => setDelegateColumns(event.target.value)} maxLength={4000} />
+              <span className="muted text-xs">One exact source column per line. Dedupe uses these as a compound key. Configure the main task using the resulting column names.</span>
+            </label>
+            {delegateType === "csv_normalize" && (
+              <label className="field">Specialist case handling
+                <select className="control" value={delegateCaseMode} onChange={event => setDelegateCaseMode(event.target.value === "lowercase" ? "lowercase" : "preserve")}>
+                  <option value="preserve">Preserve case</option>
+                  <option value="lowercase">Lowercase</option>
+                </select>
+              </label>
+            )}
+            {delegateType === "csv_map" && (
+              <label className="field">Specialist output names
+                <textarea className="control" value={delegateTargets} onChange={event => setDelegateTargets(event.target.value)} maxLength={4000} />
+                <span className="muted text-xs">One name per selected column. Include all columns needed by the main task.</span>
+              </label>
+            )}
+            <p className="muted text-sm">One specialist is hired within the main award. Its independently verified output becomes the main task input. Both required payments must confirm before full delivery.</p>
+          </>}
+        </fieldset>
+      )}
       <div className="review-options grid gap-5 text-sm">
         {serviceType === "csv_summary" && !delegateType && <label className="flex items-start gap-3"><input type="checkbox" name="cleanBeforeProcessing" checked={cleanFirst} onChange={(event) => setCleanFirst(event.target.checked)} className="mt-1 shrink-0" /><span>Clean before analysis<span className="muted block text-xs mt-1">Hire one cleaning subcontractor within the awarded budget. Its verified CSV becomes the summary input.</span></span></label>}
         <label className="flex items-start gap-3"><input type="checkbox" name="requiresHumanReview" checked={humanReview} onChange={(event) => setHumanReview(event.target.checked)} className="mt-1 shrink-0" /><span>Require human review of acceptance notes<span className="muted block text-xs mt-1">Automatic verification covers the selected template and columns. Extra subjective requirements need your recorded decision before payment.</span></span></label>

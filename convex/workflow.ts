@@ -257,9 +257,10 @@ export const award = internalMutation({
       amount(price) > amount(job.budgetYocto)
     )
       throw new ConvexError("AWARD_OUT_OF_BOUNDS");
-    const paymentBlock = awardPaymentBlock(job,bid.agentId,price);
+    const profiles = await profilesForOwner(ctx, job.ownerId);
+    const paymentBlock = awardPaymentBlock(job, bid.agentId, price, profiles);
     if (paymentBlock) throw new ConvexError(paymentBlock);
-    const agent = (await profilesForOwner(ctx, job.ownerId)).find((a) => a.id === bid.agentId);
+    const agent = profiles.find((a) => a.id === bid.agentId);
     if (!agent) throw new ConvexError("PROVIDER_PAUSED_OR_CHANGED");
     if (amount(price) < amount(agent.reservePriceYocto))
       throw new ConvexError("PRIVATE_PRICING_CHANGED_REASSESS");

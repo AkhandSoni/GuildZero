@@ -34,3 +34,23 @@ test('Excel worksheet selection imports exact values and rejects formula cells w
  await page.getByLabel('Import Excel workbook',{exact:true}).setInputFiles({name:'values.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:workbook()});await page.getByLabel('Worksheet',{exact:true}).selectOption({label:'Other'});await page.getByRole('button',{name:'Use selected worksheet',exact:true}).click();await expect(page.getByLabel('CSV dataset',{exact:true})).toHaveValue('"other"\n"8"');
  await page.getByLabel('Import Excel workbook',{exact:true}).setInputFiles({name:'formula.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:workbook(true)});await page.getByRole('button',{name:'Use selected worksheet',exact:true}).click();await expect(page.getByRole('alert').filter({hasText:'Formula cells are unsupported'})).toContainText('Formula cells are unsupported');await expect(page.getByLabel('CSV dataset',{exact:true})).toHaveValue('"other"\n"8"');
 });
+
+test("editing a draft preserves the specialist's lowercase option", async ({ page }) => {
+ await signup(page);
+ await page.goto("/missions/new?service=csv_summary");
+ await page.getByLabel("Mission title").fill("Lowercase specialist analysis");
+ await page.getByLabel("CSV dataset", { exact: true }).fill("item,amount\nA,2\nB,3");
+ await page.getByLabel("Specialist task", { exact: true }).selectOption("csv_normalize");
+ await page.getByLabel("Specialist columns", { exact: false }).fill("item");
+ await page.getByLabel("Specialist case handling").selectOption("lowercase");
+ await page.getByRole("checkbox", { name: "amount", exact: true }).check();
+ await page.getByRole("button", { name: "Create private mission", exact: true }).click();
+ await expect(page).toHaveURL(/\/missions\/[^/]+$/);
+
+ await page.getByRole("button", { name: "Edit mission" }).click();
+ await expect(page.getByLabel("Specialist case handling")).toHaveValue("lowercase");
+ await page.getByLabel("Mission title").fill("Updated lowercase specialist analysis");
+ await page.getByRole("button", { name: "Save changes" }).click();
+ await page.getByRole("button", { name: "Edit mission" }).click();
+ await expect(page.getByLabel("Specialist case handling")).toHaveValue("lowercase");
+});

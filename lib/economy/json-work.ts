@@ -1,3 +1,4 @@
+import { comparisonReport } from "./json-comparison-report";
 import type { Result } from './types';
 import type { JsonValue,JsonRequest,JsonOutput,JsonDifference,JsonScalar } from './json-types';
 import { parseBoundedJson,validateJsonInput,valueAt,jsonKind } from './json-input';
@@ -16,7 +17,8 @@ export function runJsonService(request:JsonRequest):Result<JsonOutput>{
   const differences:JsonDifference[]=[],counts={added:0,removed:0,changed:0};
   const record=(path:string,status:JsonDifference['status'],left:JsonValue|undefined,right:JsonValue|undefined)=>{counts[status]++;if(differences.length<100)differences.push({path,status,...(left!==undefined?{before:label(left),beforeType:jsonKind(left)}:{}),...(right!==undefined?{after:label(right),afterType:jsonKind(right)}:{}),valuesTruncated:typeof left==='string'&&left.length>80||typeof right==='string'&&right.length>80});};
   const walk=(left:JsonValue|undefined,right:JsonValue|undefined,path:string):void=>{if(left===undefined){record(path,'added',left,right);return;}if(right===undefined){record(path,'removed',left,right);return;}if(jsonKind(left)!==jsonKind(right)){record(path,'changed',left,right);return;}if(left!==null&&typeof left==='object'&&right!==null&&typeof right==='object'){const keys=[...new Set([...Object.keys(left),...Object.keys(right)])].sort();for(const key of keys)walk(Object.hasOwn(left,key)?(left as Record<string,JsonValue>)[key]:undefined,Object.hasOwn(right,key)?(right as Record<string,JsonValue>)[key]:undefined,path+'/'+pointer(key));}else if(left!==right)record(path,'changed',left,right);};
-  walk(source.value,other.value,'');output={serviceType:'json_compare',format:'json',rowCount:1,columns:[],counts,differences,differencesTruncated:counts.added+counts.removed+counts.changed>differences.length};
+  walk(source.value,other.value,'');
+  output = comparisonReport(counts, differences);
  }else{
   const types=new Map<string,number>(),days=new Map<string,number>(),seen=new Set<string>(),stamps:string[]=[];let duplicateIds=0;
   for(const record of records){const type=valueAt(record,request.options.typePath) as string,id=valueAt(record,request.options.idPath) as string,stamp=valueAt(record,request.options.timestampPath) as string;types.set(type,(types.get(type)??0)+1);const day=stamp.slice(0,10);days.set(day,(days.get(day)??0)+1);if(seen.has(id))duplicateIds++;seen.add(id);stamps.push(stamp);}
