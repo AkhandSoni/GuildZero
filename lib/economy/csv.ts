@@ -1,3 +1,5 @@
+import { isJsonService } from "./json-input";
+import { runJsonService } from "./json-work";
 import { runTransform } from "./transform";
 import { runPhaseTwoService } from "./phase-two";
 import { runPhaseThreeService } from "./phase-three";
@@ -198,6 +200,7 @@ export function runService(input: ServiceRequest): Result<ServiceOutput> {
     return { ok: false, code: "INVALID_OPTIONS", message: "ServiceRequest contains unknown fields." };
   }
 
+  if (isJsonService(input.serviceType)) return runJsonService(input as import("./json-types").JsonRequest);
   if (input.serviceType === "csv_dedupe" || input.serviceType === "csv_map") return runTransform(input);
   if (input.serviceType === "csv_filter" || input.serviceType === "csv_join") return runPhaseTwoService(input);
   if (input.serviceType === "csv_compute" || input.serviceType === "csv_period") return runPhaseThreeService(input);

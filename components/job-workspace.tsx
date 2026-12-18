@@ -1,4 +1,5 @@
 "use client";
+import { prepareDelegatedInput } from "@/lib/delegation";
 import { WorkflowError } from "@/components/workflow-error";
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
@@ -35,10 +36,12 @@ export function JobWorkspace({ mission }: { mission: Doc<"missions"> }) {
     <h2>Processing options needed</h2>
     <p className="muted mt-3">Edit this draft and save explicit processing columns before opening an auction. Existing input and budget are preserved.</p>
   </section>;
-  const dataset = inspectDataset(mission.inputCsv);
-  const summaryInput = mission.serviceType === "csv_summary" ? inspectSummaryInput(mission.inputCsv, mission.options.columns) : null;
-  const businessInput = isBusinessService(mission.serviceType) ? validateBusinessInput(serviceRequest(mission.serviceType, mission.inputCsv, mission.options) as BusinessRequest) : null;
-  const inputBlocked = summaryInput !== null && (!summaryInput.ok || summaryInput.value.length > 0) || businessInput !== null && !businessInput.ok;
+  const prepared = prepareDelegatedInput(mission);
+  const processingCsv = prepared.ok ? prepared.value.inputCsv : mission.inputCsv;
+  const dataset = inspectDataset(processingCsv);
+  const summaryInput = mission.serviceType === "csv_summary" ? inspectSummaryInput(processingCsv, mission.options.columns) : null;
+  const businessInput = isBusinessService(mission.serviceType) ? validateBusinessInput(serviceRequest(mission.serviceType, processingCsv, mission.options) as BusinessRequest) : null;
+  const inputBlocked = !prepared.ok || summaryInput !== null && (!summaryInput.ok || summaryInput.value.length > 0) || businessInput !== null && !businessInput.ok;
   return (
     <section className="panel mt-8">
       <h2>Open an auction</h2>
@@ -48,7 +51,7 @@ export function JobWorkspace({ mission }: { mission: Doc<"missions"> }) {
         auction. Agents calculate offers, negotiate and process your dataset.
         Payment always requires a separate confirmation. Full results remain locked until confirmed settlement.
       </p>
-      <div className="payment-preflight" role="region" aria-label="Payment readiness"><h3>Before you commit</h3><p>Maximum award: {readiness ? formatNear(readiness.paymentCapYocto) : "checking limit…"} testnet NEAR, including any cleaning allocation. A larger mission budget does not fund the wallet or raise this cap.</p>{readiness ? <><p>{readiness.blocked ? "Settlement is not ready." : "Operator and recipient configuration checks passed."} Funds and configuration can change before payment; this is not a funding guarantee.</p>{readiness.reasons.map(reason=><p key={reason}>{reason}</p>)}{readiness.balance ? <p>Last shared-wallet estimate: {formatNear(readiness.balance.availableYocto)} testnet NEAR · {new Date(readiness.balance.checkedAt).toLocaleString()}{readiness.balance.stale ? " · stale; refresh in Payments" : ""}. Pending obligations are not deducted.</p> : <p>No confirmed wallet reading is available. Check the Payments page for a read-only refresh.</p>}</> : <p role="status">Checking settlement configuration…</p>}</div>
+      <div className="payment-preflight" role="region" aria-label="Payment readiness"><h3>Before you commit</h3><p>Maximum award: {readiness ? formatNear(readiness.paymentCapYocto) : "checking limit…"} testnet NEAR, including any specialist allocation. A larger mission budget does not fund the wallet or raise this cap.</p>{readiness ? <><p>{readiness.blocked ? "Settlement is not ready." : "Operator and recipient configuration checks passed."} Funds and configuration can change before payment; this is not a funding guarantee.</p>{readiness.reasons.map(reason=><p key={reason}>{reason}</p>)}{readiness.balance ? <p>Last shared-wallet estimate: {formatNear(readiness.balance.availableYocto)} testnet NEAR · {new Date(readiness.balance.checkedAt).toLocaleString()}{readiness.balance.stale ? " · stale; refresh in Payments" : ""}. Pending obligations are not deducted.</p> : <p>No confirmed wallet reading is available. Check the Payments page for a read-only refresh.</p>}</> : <p role="status">Checking settlement configuration…</p>}</div>
       <form
         className="mt-5 grid gap-4"
         onSubmit={async (e) => {
@@ -118,7 +121,7 @@ function JobDetail({ id }: { id: Id<"jobs"> }) {
   if (data.job.contentRemovedAt !== undefined) return <section className="mt-8 grid gap-5" id={data.job.depth === 0 ? "mission-progress" : undefined}>
     <div className="panel"><h2>Private content removed</h2><p className="muted mt-3">Work state: {statusLabels[data.job.state] ?? data.job.state}. Dataset and result downloads are no longer available. Financial records remain available below.</p></div>
     <div id={data.job.depth === 0 ? "mission-settlement" : undefined}><PaymentPanel jobId={id} approved={false} /></div>
-    {data.children.map(child => <details className="panel" key={child._id}><summary>Cleaning subcontract · {child.state}</summary><JobDetail id={child._id} /></details>)}
+    {data.children.map(child => <details className="panel" key={child._id}><summary>{data.job.delegation ? "Specialist subcontract" : "Cleaning subcontract"} · {child.state}</summary><JobDetail id={child._id} /></details>)}
   </section>;
   return (
     <section id={data.job.depth === 0 ? "mission-progress" : undefined} className="mt-8 grid gap-5">
@@ -153,7 +156,7 @@ function JobDetail({ id }: { id: Id<"jobs"> }) {
         {data.job.state === "unawarded" && <p className="muted mt-4 text-sm">No offer could be awarded within the budget, deadline and negotiation limits. Create a revised mission to try again. No payment was submitted.</p>}
         {data.contracts.map((c) => <div key={c._id} className="mt-5 border-t border-[var(--border)] pt-4"><h3 className="text-sm font-medium">Contract · {c.agentId}</h3><p className="muted text-xs mt-2">Award: {formatNear(c.amountYocto)} · Parent payable allocation: {formatNear(c.holdbackYocto)} testnet NEAR</p>{c.score && <p className="muted text-xs mt-2">Utility {c.score.total}/10000 · Price {c.score.price} · Time {c.score.time} · Reputation {c.score.reputation} · Capability {c.score.capability}</p>}</div>)}
         {data.children.map((c) => (
-          <div className="subcontract-outcome mt-4" key={c._id}><div><h3>Cleaning subcontract</h3><p>{statusLabels[c.state] ?? c.state}. Its allocation is included in the parent award.</p>{c.state === "approved" && data.job.state !== "approved" && <p>Cleaning finished; the main analysis has a separate outcome.</p>}</div></div>
+          <div className="subcontract-outcome mt-4" key={c._id}><div><h3>{data.job.delegation ? "Specialist subcontract" : "Cleaning subcontract"}</h3><p>{statusLabels[c.state] ?? c.state}. Its allocation is included in the parent award.</p>{c.state === "approved" && data.job.state !== "approved" && <p>Specialist work finished; the main task has a separate outcome.</p>}</div></div>
         ))}
         {error && (
           <p role="alert" className="mt-3 text-red-800">
@@ -242,7 +245,7 @@ function JobDetail({ id }: { id: Id<"jobs"> }) {
         </details>
       )}
       <div id={data.job.depth === 0 ? "mission-settlement" : undefined}><PaymentPanel jobId={id} approved={data.job.state === "approved"} /></div>
-      {data.children.map((child) => <details className="panel" key={child._id}><summary className="cursor-pointer text-sm font-medium">Cleaning subcontract · {child.state}</summary><JobDetail id={child._id} /></details>)}
+      {data.children.map((child) => <details className="panel" key={child._id}><summary className="cursor-pointer text-sm font-medium">{data.job.delegation ? "Specialist subcontract" : "Cleaning subcontract"} · {child.state}</summary><JobDetail id={child._id} /></details>)}
       <div className="panel">
         <h2>{workLabel(data.job)} activity</h2>
         <ol className="mt-4 grid gap-3">

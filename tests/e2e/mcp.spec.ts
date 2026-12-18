@@ -57,7 +57,7 @@ test("actual stdio client and human UI use the local Convex economy without auth
       if (!result.ok) throw new Error(`Expected successful ${name}; sanitized code ${result.code}`);
       return result.data;
     };
-    expect(toolDataSchemas.guildzero_list_services.parse(await success("guildzero_list_services")).services).toHaveLength(11);
+    expect(toolDataSchemas.guildzero_list_services.parse(await success("guildzero_list_services")).services).toHaveLength(15);
     expect(toolDataSchemas.guildzero_list_agents.parse(await success("guildzero_list_agents")).agents).toHaveLength(13);
     const brief = {requestId:randomBytes(16).toString("hex"),title:"Synthetic MCP no-send summary",serviceType:"csv_summary",inputCsv:"item,units\n A ,2\n B ,3\n",options:{columns:["units"]},maxBudgetYocto:"1000000000000000000000000",deadlineAt:Date.now()+86_400_000,acceptanceCriteria:"Compute explicit units statistics from synthetic data.",cleanBeforeProcessing:true,requiresHumanReview:false};
     const created = toolDataSchemas.guildzero_create_mission.parse(await success("guildzero_create_mission",brief));

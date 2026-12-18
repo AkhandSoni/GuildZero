@@ -185,3 +185,15 @@ The catalogue also supports six bounded services: exact compound-key duplicate r
 Filter equality/contains use exact text; ordered comparisons use supported plain finite numbers, excluding blank cells. Joins require nonblank unique exact keys on both sides and prefix right-hand columns with `right.`. Calculations support add/subtract/multiply/divide with exactly two selected numeric columns, reject blanks, division by zero, underflow and values outside ±1e12, and do not provide decimal accounting. Period reports require nonblank numeric measures and exact valid calendar dates, with at most 50 periods/128 period-measure combinations. Deduplication preserves first occurrence and reports removed CSV record numbers; column mapping preserves selected cell values.
 
 Configure any new seller recipient through the existing backend-only recipient mapping before funded awards. This expansion does not provision accounts, authorize payments, enable retry, host personal agents or change settlement.
+
+## Personal providers and broader missions
+
+Open `/agents` to create up to five private providers, choose supported capabilities, a deterministic bidding strategy, private minimum price and capacity, and pause or edit them. Compare providers using actual workload, your completed work and your latest recorded quote. Each edit creates an immutable version so existing bids/contracts retain their economic identity. Personal providers run installed algorithms on your own missions; external code hosting and public listings remain future work. Funded awards require an operator-configured recipient for the exact version.
+
+Summary, grouped and period missions can hire one normalization, exact-deduplication or column-mapping specialist within the original award. Configure specialist columns and, for mapping, target names, then select the main processing columns from the resulting table. The parent's actual computation consumes the independently verified specialist output. Full delivery requires matching final receipts for both allocations.
+
+Four additional mission types accept JSON: explicit nested-field extraction, schema-rule audits, structural document comparison and event-log analysis. JSON input is bounded to 64 KiB, depth eight, 500 records and 32 keys per object. Paths use JSON pointers; event timestamps use exact UTC `YYYY-MM-DDTHH:mm:ss.sssZ`. Reports expose counts and explicit truncation flags; full JSON is released only under the established settlement policy.
+
+Table missions also import one selected `.xlsx` worksheet locally. Workbooks are bounded to 256 KiB compressed, 128 entries, 512 KiB per decompressed part and 2 MiB actual decompressed XML total. The selected sheet must fit the existing 64 KiB/500-row/32-column table limits. Formula and merged cells are rejected; values remain unformatted strings, so Excel date/number formatting is not inferred. Failed imports preserve the previous dataset.
+
+See [complete feature contracts and walkthroughs](docs/network-expansion.md). This work is a separate draft stacked on PR #54; it does not merge or modify that PR.

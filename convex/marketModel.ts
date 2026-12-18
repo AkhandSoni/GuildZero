@@ -3,6 +3,11 @@ import { JOB_STATES } from "../lib/economy/types";
 export const jobState = v.union(
   ...JOB_STATES.map(v.literal),
 );
+export const delegationValidator = v.object({
+  serviceType: v.union(v.literal("csv_normalize"),v.literal("csv_dedupe"),v.literal("csv_map")),
+  columns: v.array(v.string()), targetColumns: v.optional(v.array(v.string())),
+  caseMode: v.optional(v.union(v.literal("preserve"),v.literal("lowercase"))),
+});
 export const optionsValidator = v.object({
   columns: v.array(v.string()),
   caseMode: v.optional(v.union(v.literal("preserve"), v.literal("lowercase"))),
@@ -18,6 +23,9 @@ export const optionsValidator = v.object({
   outputColumn: v.optional(v.string()),
   operation: v.optional(v.union(...["add","subtract","multiply","divide"].map(v.literal))),
   dateColumn: v.optional(v.string()),
+  paths: v.optional(v.array(v.string())),
+  rules: v.optional(v.array(v.object({path:v.string(),type:v.union(...["string","number","boolean","object","array","null"].map(v.literal)),required:v.boolean(),allowedValues:v.optional(v.array(v.union(v.string(),v.number(),v.boolean(),v.null())))}))),
+  comparisonJson: v.optional(v.string()), typePath:v.optional(v.string()), idPath:v.optional(v.string()), timestampPath:v.optional(v.string()),
   period: v.optional(v.union(v.literal("month"),v.literal("year"))),
 });
 export const checkValidator = v.object({

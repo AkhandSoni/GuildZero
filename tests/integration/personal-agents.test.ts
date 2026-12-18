@@ -1,0 +1,71 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { testBackend,asUser } from '../helpers/backend';
+import schema from '../../convex/schema';
+import { api,internal } from '../../convex/_generated/api';
+import { profilesForOwner,profileByIdentity,activeAssignmentsForProfile } from '../../convex/agentPolicies';
+const modules=import.meta.glob('../../convex/**/*.ts');
+const config={name:'My analyst',capabilities:['csv_summary'] as 'csv_summary'[],strategy:'aggressive' as const,priceFloorYocto:'1000000000000000000000',capacity:2};
+afterEach(()=>{vi.useRealTimers();vi.unstubAllEnvs();});
+async function setup(){const t=testBackend(schema,modules);const [ownerId,otherId]=await t.run(ctx=>Promise.all([ctx.db.insert('users',{email:'personal@example.com'}),ctx.db.insert('users',{email:'other-personal@example.com'})]));return {t,ownerId,otherId,owner:await asUser(t,ownerId),other:await asUser(t,otherId)};}
+it('derives ownership, preserves immutable versions and isolates exact profile IDs',async()=>{
+ const s=await setup();const id=await s.owner.mutation(api.personalAgents.create,config);const first=`pa-${id}-v1`;
+ expect((await s.owner.query(api.personalAgents.list,{}))[0]).toMatchObject({agentId:first,revision:1,active:true,...config});
+ expect(await s.other.query(api.personalAgents.list,{})).toEqual([]);
+ await expect(s.other.mutation(api.personalAgents.update,{id,expectedRevision:1,...config,name:'Hijack'})).rejects.toThrow('AGENT_NOT_FOUND');
+ await expect(s.t.query(api.personalAgents.list,{})).rejects.toThrow('UNAUTHENTICATED');
+ await expect(s.other.mutation(api.personalAgents.setActive,{id,active:false})).rejects.toThrow('AGENT_NOT_FOUND');
+ expect(await s.other.query(api.marketViews.agent,{agentId:first})).toBeNull();
+ expect(await s.t.run(ctx=>profileByIdentity(ctx,s.otherId,first))).toBeNull();
+ await s.owner.mutation(api.personalAgents.update,{id,expectedRevision:1,...config,name:'New analyst',capacity:1});
+ const old=await s.t.run(ctx=>profileByIdentity(ctx,s.ownerId,first));expect(old?.name).toBe('My analyst');expect(old?.capacity).toBe(2);
+ expect((await s.t.run(ctx=>profilesForOwner(ctx,s.ownerId))).some(p=>p.id===first)).toBe(false);
+ const current=`pa-${id}-v2`;expect((await s.t.run(ctx=>profilesForOwner(ctx,s.ownerId))).some(p=>p.id===current)).toBe(true);
+ await expect(s.owner.mutation(api.personalAgents.update,{id,expectedRevision:1,...config})).rejects.toThrow('AGENT_VERSION_CHANGED');
+ await s.owner.mutation(api.personalAgents.setActive,{id,active:false});
+ expect((await s.t.run(ctx=>profilesForOwner(ctx,s.ownerId))).some(p=>p.id===current)).toBe(false);
+ expect((await s.t.run(ctx=>profileByIdentity(ctx,s.ownerId,current)))?.name).toBe('New analyst');
+ const view=await s.owner.query(api.marketViews.agent,{agentId:current});expect(view?.profile).not.toHaveProperty('reservePriceYocto');
+ const comparison=await s.owner.query(api.marketViews.agents,{});expect(comparison.find(p=>p.profile.id===current)).toMatchObject({active:false,personal:true,activeAssignments:0,lastQuoteYocto:null});
+ expect(JSON.stringify(comparison)).not.toContain('reservePriceYocto');
+});
+it('bounds provider creation, configuration and revision history',async()=>{
+ const s=await setup();
+ for(const bad of [{capacity:0},{capacity:4},{priceFloorYocto:'1.2'},{priceFloorYocto:'0'},{capabilities:[]},{capabilities:['csv_summary','csv_summary']},{name:' '.repeat(3)}])await expect(s.owner.mutation(api.personalAgents.create,{...config,...bad} as typeof config)).rejects.toThrow();
+ for(let i=0;i<5;i++)await s.owner.mutation(api.personalAgents.create,{...config,name:`Agent ${i}`});
+ await expect(s.owner.mutation(api.personalAgents.create,config)).rejects.toThrow('PERSONAL_AGENT_LIMIT');
+ const row=(await s.owner.query(api.personalAgents.list,{}))[0];
+ for(let expectedRevision=1;expectedRevision<20;expectedRevision++)await s.owner.mutation(api.personalAgents.update,{id:row.id,expectedRevision,...config});
+ await expect(s.owner.mutation(api.personalAgents.update,{id:row.id,expectedRevision:20,...config})).rejects.toThrow('AGENT_VERSION_LIMIT');
+});
+it('personal providers bid and execute real work; editing cannot free capacity occupied by an old version',async()=>{
+ vi.useFakeTimers();vi.stubEnv('NEAR_SETTLEMENT_ENABLED','false');
+ vi.stubEnv('AGENT_PRIVATE_FLOORS_JSON',JSON.stringify({'stats-core':'900000000000000000000000','analysis-careful':'900000000000000000000000','report-craft':'900000000000000000000000'}));
+ const s=await setup();const id=await s.owner.mutation(api.personalAgents.create,config),identity=`pa-${id}-v1`;
+ const fields={title:'Private personal run',serviceType:'csv_summary' as const,inputCsv:'value\n1\n2',options:{columns:['value']},acceptanceCriteria:'Template checks',requiresHumanReview:false,maxBudgetYocto:'800000000000000000000000',deadlineAt:Date.now()+86400000};
+ const missionId=await s.owner.mutation(api.missions.create,fields);const jobId=await s.owner.mutation(api.jobs.start,{missionId,allowUnfundedPreview:true});
+ await s.t.finishAllScheduledFunctions(vi.runAllTimers);
+ const detail=await s.owner.query(api.jobs.detail,{id:jobId});expect(detail.job.state).toBe('approved');expect(detail.contracts[0].agentId).toBe(identity);expect(detail.deliverables[0].content).toBeNull();
+ const comparison=await s.owner.query(api.marketViews.agents,{});expect(comparison.find(p=>p.profile.id===identity)).toMatchObject({completedRecent:1,lastQuoteYocto:detail.bids.find(b=>b.agentId===identity)!.priceYocto});
+ await s.t.run(ctx=>ctx.db.patch(detail.contracts[0]._id,{state:'active'}));
+ await s.owner.mutation(api.personalAgents.update,{id,expectedRevision:1,...config});
+ expect(await s.t.run(ctx=>activeAssignmentsForProfile(ctx,s.ownerId,`pa-${id}-v2`))).toBe(1);
+ await s.owner.mutation(api.personalAgents.setActive,{id,active:false});
+ expect((await s.t.run(ctx=>profileByIdentity(ctx,s.ownerId,identity)))?.strategy).toBe('aggressive');
+});
+
+it('pausing and editing after award preserves work and the exact accepted economics',async()=>{
+ vi.useFakeTimers();vi.stubEnv('NEAR_SETTLEMENT_ENABLED','false');
+ vi.stubEnv('AGENT_PRIVATE_FLOORS_JSON',JSON.stringify({'stats-core':'900000000000000000000000','analysis-careful':'900000000000000000000000','report-craft':'900000000000000000000000'}));
+ const s=await setup();const personalId=await s.owner.mutation(api.personalAgents.create,config);
+ const fields={title:'Awarded personal work',serviceType:'csv_summary' as const,inputCsv:'value\n1\n2',options:{columns:['value']},acceptanceCriteria:'Template checks',requiresHumanReview:false,maxBudgetYocto:'800000000000000000000000',deadlineAt:Date.now()+86400000};
+ const missionId=await s.owner.mutation(api.missions.create,fields),jobId=await s.owner.mutation(api.jobs.start,{missionId,allowUnfundedPreview:true});
+ await s.t.mutation(internal.economyWorker.advance,{jobId,version:0});
+ await s.t.mutation(internal.economyWorker.advance,{jobId,version:1});
+ const awarded=await s.owner.query(api.jobs.detail,{id:jobId});expect(awarded.job.state).toBe('working');expect(awarded.contracts[0].agentId).toBe(`pa-${personalId}-v1`);
+ await s.owner.mutation(api.personalAgents.update,{id:personalId,expectedRevision:1,...config,name:'Edited later',strategy:'conservative',priceFloorYocto:'900000000000000000000000'});
+ await s.owner.mutation(api.personalAgents.setActive,{id:personalId,active:false});
+ await s.t.finishAllScheduledFunctions(vi.runAllTimers);
+ const finished=await s.owner.query(api.jobs.detail,{id:jobId});expect(finished.job.state).toBe('approved');expect(finished.job.workerError).toBeUndefined();
+ expect(finished.contracts[0].agentId).toBe(awarded.contracts[0].agentId);expect(finished.contracts[0].amountYocto).toBe(awarded.contracts[0].amountYocto);
+ expect((await s.t.run(ctx=>profileByIdentity(ctx,s.ownerId,awarded.contracts[0].agentId)))?.reservePriceYocto).toBe(config.priceFloorYocto);
+});

@@ -7,7 +7,7 @@ export const statusLabels: Record<string, string> = {
   approved: "Work accepted", disputed: "Needs your review", rejected: "Work rejected", cancelled: "Cancelled", unawarded: "No eligible offer",
 };
 export function workLabel(job: Pick<WorkJob, "serviceType" | "parentId">) {
-  return job.parentId ? "Cleaning subcontract" : job.serviceType === "csv_summary" ? "Main analysis" : job.serviceType === "csv_normalize" ? "Data normalization" : isServiceType(job.serviceType) ? SERVICE_LABELS[job.serviceType] : "Data service";
+  return job.parentId ? job.serviceType === "csv_normalize" ? "Cleaning subcontract" : `Specialist: ${isServiceType(job.serviceType) ? SERVICE_LABELS[job.serviceType] : job.serviceType}` : job.serviceType === "csv_summary" ? "Main analysis" : job.serviceType === "csv_normalize" ? "Data normalization" : isServiceType(job.serviceType) ? SERVICE_LABELS[job.serviceType] : "Data service";
 }
 export function workflowSteps(state: string, eventTypes: readonly string[], paymentStatus = "NONE") {
   const has = (type: string) => eventTypes.includes(type);

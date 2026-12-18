@@ -1,4 +1,5 @@
 "use client";
+import { JsonWorkResult } from "./json-work-result";
 import { readSummary, summaryCsv } from "@/lib/dataset-preview";
 import { parseBoundedCsv } from "@/lib/economy/csv-input";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,7 @@ export function ResultPreview({ content, format }: { content: string; format: "j
     </div>;
   }
   if (/"serviceType"\s*:\s*"csv_(dedupe|map|filter|join|compute|period)"/.test(content)) return <ExpansionResult content={content}/>;
+  if (/"serviceType"\s*:\s*"json_/.test(content)) return <JsonWorkResult content={content}/>;
   const business = readBusinessOutput(content);
   if (business) return <BusinessResult report={business}/>;
   const summary = readSummary(content);
