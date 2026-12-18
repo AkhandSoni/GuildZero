@@ -57,7 +57,7 @@ export function configuration() {
     !entries ||
     typeof entries !== "object" ||
     Array.isArray(entries) ||
-    Object.keys(entries).length > 10
+    Object.keys(entries).length > 128
   )
     throw new Error("INVALID_RECIPIENT_CONFIGURATION");
   const recipients = entries as Record<string, unknown>;

@@ -8,6 +8,12 @@ const fixtureFloors = {
   "stats-core": "200000000000000000000000",
   "analysis-careful": "300000000000000000000000",
   "report-craft": "250000000000000000000000",
+  "duplicate-resolver": "200000000000000000000000",
+  "schema-mapper": "200000000000000000000000",
+  "filter-specialist": "200000000000000000000000",
+  "join-specialist": "200000000000000000000000",
+  "metrics-builder": "200000000000000000000000",
+  "period-analyst": "200000000000000000000000",
   verify: "0",
   adversary: "0",
 };

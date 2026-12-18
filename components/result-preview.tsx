@@ -1,8 +1,10 @@
 "use client";
+import { JsonWorkResult } from "./json-work-result";
 import { readSummary, summaryCsv } from "@/lib/dataset-preview";
 import { parseBoundedCsv } from "@/lib/economy/csv-input";
 import { Button } from "@/components/ui/button";
 import { readBusinessOutput } from "@/lib/business-output";
+import { ExpansionResult } from "./expansion-result";
 import { BusinessResult } from "./business-result";
 export function ResultPreview({ content, format }: { content: string; format: "json" | "csv" }) {
   if (format === "csv") {
@@ -12,6 +14,8 @@ export function ResultPreview({ content, format }: { content: string; format: "j
       <table className="w-full text-left text-xs"><caption className="text-left pb-2">Normalized data · {data.value.rawRows.length} rows · first five shown</caption><thead><tr>{data.value.rawHeader.map((h) => <th scope="col" className="p-2" key={h}>{h}</th>)}</tr></thead><tbody>{data.value.rawRows.slice(0,5).map((row,i) => <tr key={i}>{row.map((cell,j) => <td key={j} className="p-2 max-w-64 break-words whitespace-pre-wrap">{cell || "—"}</td>)}</tr>)}</tbody></table>
     </div>;
   }
+  if (/"serviceType"\s*:\s*"csv_(dedupe|map|filter|join|compute|period)"/.test(content)) return <ExpansionResult content={content}/>;
+  if (/"serviceType"\s*:\s*"json_/.test(content)) return <JsonWorkResult content={content}/>;
   const business = readBusinessOutput(content);
   if (business) return <BusinessResult report={business}/>;
   const summary = readSummary(content);
