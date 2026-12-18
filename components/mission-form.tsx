@@ -56,8 +56,9 @@ export function MissionForm({
     comparisonCsv: initial?.options && "comparisonCsv" in initial.options ? initial.options.comparisonCsv : "",
   }));
   const [expansion, setExpansion] = useState<ExpansionDraft>(() => {
-    const o = (initial?.options ?? {}) as Partial<ExpansionDraft>;
-    return { targetColumns:o.targetColumns??[], filterColumn:o.filterColumn??"",operator:o.operator??"eq",value:o.value??"",joinMode:o.joinMode??"inner",outputColumn:o.outputColumn??"computed_value",operation:o.operation??"add",dateColumn:o.dateColumn??"",period:o.period??"month" };
+    const o = (initial?.options ?? {}) as Partial<ExpansionDraft> & { columns?: string[]; targetColumns?: string[] };
+    const targetNames = Object.fromEntries((o.targetColumns ?? []).map((name, index) => [o.columns?.[index] ?? "", name]));
+    return { targetNames, filterColumn:o.filterColumn??"",operator:o.operator??"eq",value:o.value??"",joinMode:o.joinMode??"inner",outputColumn:o.outputColumn??"computed_value",operation:o.operation??"add",dateColumn:o.dateColumn??"",period:o.period??"month" };
   });
   const isJson = serviceType.startsWith("json_");
   const [jsonDraft,setJsonDraft] = useState<JsonDraft>(()=>{
@@ -70,7 +71,7 @@ export function MissionForm({
   const [delegateCaseMode, setDelegateCaseMode] = useState<"preserve" | "lowercase">(initial?.delegation?.caseMode ?? "preserve");
   const lines=(value:string)=>value.split("\n").map(s=>s.trim()).filter(Boolean);
   let jsonRules:unknown;try{jsonRules=JSON.parse(jsonDraft.rules);}catch{jsonRules=null;}
-  const delegation = delegateType ? {serviceType:delegateType,columns:lines(delegateColumns),...(delegateType==="csv_map"?{targetColumns:lines(delegateTargets)}:{}),...(delegateType==="csv_normalize"?{caseMode:delegateCaseMode}:{})} as DelegationSpec : undefined;
+  const delegation = delegateType ? {serviceType:delegateType,columns:delegateColumns.split(/\r?\n/).filter(column => column.trim().length > 0),...(delegateType==="csv_map"?{targetColumns:lines(delegateTargets)}:{}),...(delegateType==="csv_normalize"?{caseMode:delegateCaseMode}:{})} as DelegationSpec : undefined;
   const processingOptions: ServiceOptions = serviceType === "json_extract" ? {columns:[],paths:lines(jsonDraft.paths),targetColumns:lines(jsonDraft.targetColumns)}
     : serviceType === "json_validate" ? {columns:[],rules:jsonRules} as ServiceOptions
     : serviceType === "json_compare" ? {columns:[],comparisonJson:jsonDraft.comparisonJson}
@@ -79,7 +80,7 @@ export function MissionForm({
     : serviceType === "csv_validate" ? { columns: selectedColumns, numericColumns: business.numericColumns.filter(c => selectedColumns.includes(c)) }
     : serviceType === "csv_report" ? { columns: selectedColumns, groupBy: business.groupBy }
     : serviceType === "csv_reconcile" ? { columns: selectedColumns, keyColumn: business.keyColumn, comparisonCsv: business.comparisonCsv }
-    : serviceType === "csv_map" ? { columns:selectedColumns,targetColumns:selectedColumns.map((c,i)=>expansion.targetColumns[i]??c) }
+    : serviceType === "csv_map" ? { columns:selectedColumns,targetColumns:selectedColumns.map(column => Object.hasOwn(expansion.targetNames, column) ? expansion.targetNames[column] : column) }
     : serviceType === "csv_filter" ? {columns:selectedColumns,filterColumn:expansion.filterColumn,operator:expansion.operator,value:expansion.value}
     : serviceType === "csv_join" ? {columns:selectedColumns,keyColumn:business.keyColumn,comparisonCsv:business.comparisonCsv,joinMode:expansion.joinMode}
     : serviceType === "csv_compute" ? {columns:selectedColumns,outputColumn:expansion.outputColumn,operation:expansion.operation}

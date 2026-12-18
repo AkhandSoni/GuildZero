@@ -1,5 +1,4 @@
-import { validatePhaseTwoInput, type PhaseTwoRequest } from "../lib/economy/phase-two";
-import { validatePhaseThreeInput, type PhaseThreeRequest } from "../lib/economy/phase-three";
+import { runService } from "../lib/economy/csv";
 import { inspectSummaryInput, summaryIssueMessage, STRICT_SUMMARY_INPUT } from "../lib/summary-preflight";
 import { isBusinessService, serviceRequest, validateBusinessInput } from "../lib/economy/business-input";
 import type { BusinessRequest } from "../lib/economy/types";
@@ -67,11 +66,9 @@ export async function startOwned(ctx: MutationCtx, args: {missionId: Id<"mission
       const preflight = validateBusinessInput(serviceRequest(mission.serviceType, effectiveInput, result.value) as BusinessRequest);
       if (!preflight.ok) throw new ConvexError({ code: preflight.code, message: preflight.message });
     }
-    if (["csv_filter", "csv_join", "csv_compute", "csv_period"].includes(mission.serviceType)) {
-      const request = serviceRequest(mission.serviceType, effectiveInput, result.value);
-      const preflight = ["csv_filter", "csv_join"].includes(mission.serviceType)
-        ? validatePhaseTwoInput(request as PhaseTwoRequest)
-        : validatePhaseThreeInput(request as PhaseThreeRequest);
+    if (["csv_dedupe", "csv_map", "csv_filter", "csv_join", "csv_compute", "csv_period"].includes(mission.serviceType)) {
+      // Use the bounded executor so serialization limits are checked before any job or award is recorded.
+      const preflight = runService(serviceRequest(mission.serviceType, effectiveInput, result.value));
       if (!preflight.ok) throw new ConvexError({ code: preflight.code, message: preflight.message });
     }
     if (isJsonService(mission.serviceType)) {

@@ -530,3 +530,9 @@ Aligned personal specialist eligibility across launch and award, expanded the MC
 Validation on Node 24.22.3: 489 tests across 56 files, lint, typecheck, production and MCP builds, a 33-asset client scan, and an npm audit with zero findings. All five network-expansion browser scenarios passed against an isolated loopback Convex backend using real authentication. The funded delegation regression uses an offline award fixture and sends no transfer.
 
 The authorized merge target is PR #54's branch, `feat/deterministic-agent-expansion`. Promotion of the stack requires separate approval.
+
+## PR #54 review fixes — 2026-12-18
+
+CSV expansion launch checks enforce the serialized output cap before scheduling. Period verification rejects materially altered totals using a floating-point rounding bound. The mission editor keeps output names attached to source columns and preserves exact specialist headers. The provider editor submits the revision captured when editing began.
+
+Validation on Node 24.22.3: 491 tests in 56 files, eight targeted production browser scenarios against an isolated local Convex backend, lint, typecheck, production and MCP builds, the 33-asset client scan, and a zero-finding npm audit. Browser checks cover source-column deselection, exact specialist headers and concurrent provider editing. No live transfers were sent. The approved integration target is `feat/MCP`. Promotion to `main` is a separate approval gate.

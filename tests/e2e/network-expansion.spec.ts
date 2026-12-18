@@ -21,7 +21,7 @@ test('JSON missions persist explicit rules and complete real work while withhold
  }
 });
 test('specialist mapping feeds renamed columns into the parent analysis',async({page})=>{
- await signup(page);await page.goto('/missions/new?service=csv_summary');await page.getByLabel('Mission title').fill('Mapped specialist analysis');await page.getByLabel('CSV dataset',{exact:true}).fill('old\n2\n3');await page.getByLabel('Specialist task',{exact:true}).selectOption('csv_map');await page.getByLabel('Specialist columns',{exact:false}).fill('old');await page.getByLabel('Specialist output names',{exact:false}).fill('amount');await page.getByRole('checkbox',{name:'amount',exact:true}).check();await start(page);await expect(page.getByText(/Specialist subcontract/).first()).toBeVisible();
+ await signup(page);await page.goto('/missions/new?service=csv_summary');await page.getByLabel('Mission title').fill('Mapped specialist analysis');await page.getByLabel('CSV dataset',{exact:true}).fill(' old \n2\n3');await page.getByLabel('Specialist task',{exact:true}).selectOption('csv_map');await page.getByLabel('Specialist columns',{exact:false}).fill(' old ');await page.getByLabel('Specialist output names',{exact:false}).fill('amount');await page.getByRole('checkbox',{name:'amount',exact:true}).check();await start(page);await expect(page.getByText(/Specialist subcontract/).first()).toBeVisible();
 });
 function workbook(formula=false){return Buffer.from(zipSync({
  'xl/workbook.xml':strToU8('<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sales" r:id="rId1"/><sheet name="Other" r:id="rId2"/></sheets></workbook>'),
@@ -53,4 +53,45 @@ test("editing a draft preserves the specialist's lowercase option", async ({ pag
  await page.getByRole("button", { name: "Save changes" }).click();
  await page.getByRole("button", { name: "Edit mission" }).click();
  await expect(page.getByLabel("Specialist case handling")).toHaveValue("lowercase");
+});
+
+test("column renames stay attached to their source when another column is deselected", async ({ page }) => {
+ await signup(page);
+ await page.goto("/missions/new?service=csv_map");
+ await page.getByLabel("Mission title").fill("Rename selected columns");
+ await page.getByLabel("CSV dataset", { exact: true }).fill("customer_id,amount\nA,2\nB,3");
+ await page.getByRole("checkbox", { name: "customer_id", exact: true }).check();
+ await page.getByRole("checkbox", { name: "amount", exact: true }).check();
+ await page.getByRole("textbox", { name: "customer_id", exact: true }).fill("customer");
+ await page.getByRole("textbox", { name: "amount", exact: true }).fill("total");
+ await page.getByRole("checkbox", { name: "customer_id", exact: true }).uncheck();
+ await expect(page.getByRole("textbox", { name: "amount", exact: true })).toHaveValue("total");
+ await page.getByRole("button", { name: "Create private mission", exact: true }).click();
+ await expect(page).toHaveURL(/\/missions\/[^/]+$/);
+ await page.getByRole("button", { name: "Edit mission" }).click();
+ await expect(page.getByRole("textbox", { name: "amount", exact: true })).toHaveValue("total");
+});
+
+test("an older provider draft cannot overwrite a newer version from another tab", async ({ page }) => {
+ await signup(page);
+ await page.goto("/agents");
+ await page.getByLabel("Agent name", { exact: true }).fill("Versioned provider");
+ await page.getByRole("button", { name: "Create private agent", exact: true }).click();
+ await expect(page.getByRole("link", { name: "Versioned provider · v1", exact: true })).toBeVisible();
+
+ const otherTab = await page.context().newPage();
+ await otherTab.goto("/agents");
+ for (const tab of [page, otherTab]) {
+  await tab.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(tab.getByLabel("Agent name", { exact: true })).toHaveValue("Versioned provider");
+ }
+ await otherTab.getByLabel("Agent name", { exact: true }).fill("New provider name");
+ await otherTab.getByRole("button", { name: "Save new version", exact: true }).click();
+ await expect(page.getByRole("link", { name: "New provider name · v2", exact: true })).toBeVisible();
+
+ await page.getByLabel("Agent name", { exact: true }).fill("Stale provider name");
+ await page.getByRole("button", { name: "Save new version", exact: true }).click();
+ await expect(page.getByText("AGENT_VERSION_CHANGED", { exact: false })).toBeVisible();
+ await expect(page.getByRole("link", { name: "New provider name · v2", exact: true })).toBeVisible();
+ await otherTab.close();
 });

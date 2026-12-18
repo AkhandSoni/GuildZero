@@ -258,3 +258,7 @@ Patch the existing transitive cross-spawn/minimatch advisories with compatible p
 ## 2026-12-18 — PR #55 review fixes and integration
 
 Integrate PR #55 into its existing base, `feat/deterministic-agent-expansion`, after validating the review fixes. Promotion of the PR stack is a separate approval gate. Settlement preflight and award use the same active owner-scoped provider roster and exact-version recipient rules. The mission editor preserves specialist case handling on draft edits. MCP accepts the same 256-character JSON pointers as the application, and comparison reports retain full counts while fitting their examples within the output limit. Update the Convex and cross-spawn pins to clear the current dependency audit.
+
+## 2026-12-18 — PR #54 review fixes and integration
+
+The owner authorized fixing the review findings and merging the combined deterministic expansion into PR #54's existing base, `feat/MCP`. Check the size of each bounded CSV expansion result before creating a job. Determine period verification tolerance from floating-point precision. Track draft renames by source header while keeping the persisted ordered mapping, preserve exact specialist header whitespace, and bind provider edits to the revision opened by that editor.

@@ -64,3 +64,19 @@ it.each(businessFixtures)("$serviceType competes, negotiates, verifies, withhold
   expect((await s.t.run(ctx=>ctx.db.get(stored._id)))!.content).toBe("");
   expect((await s.owner.query(api.payments.forJob,{jobId:id}))!.status).toBe("CONFIRMED");
 });
+
+it("rejects a validly sized CSV whose mapping output would exceed the byte limit before opening an auction", async () => {
+ const columns = Array.from({ length: 32 }, (_, index) => `c${index}`);
+ const row = columns.map(() => "\u0001".repeat(3)).join(",");
+ const inputCsv = [columns.join(","), ...Array(500).fill(row)].join("\n");
+ expect(new TextEncoder().encode(inputCsv).length).toBeLessThanOrEqual(64 * 1024);
+
+ const { t, owner, missionId } = await setup({
+  serviceType: "csv_map",
+  inputCsv,
+  options: { columns, targetColumns: columns },
+ });
+ await expect(owner.mutation(api.jobs.start, { missionId, allowUnfundedPreview: true })).rejects.toThrow("OUTPUT_TOO_LARGE");
+ expect(await owner.query(api.missions.get, { id: missionId })).toMatchObject({ state: "draft" });
+ expect(await t.run(ctx => ctx.db.query("jobs").collect())).toHaveLength(0);
+});

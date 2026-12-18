@@ -8,3 +8,16 @@ describe('explicit arithmetic and calendar services',()=>{
  it('uses strict calendar dates and independently checked sums',()=>{const out=runPhaseThreeService(period);expect(out).toMatchObject({ok:true,value:{periods:[{period:'2024-02',rowCount:2,totals:[{column:'n',sum:5}]},{period:'2024-03',rowCount:1,totals:[{column:'n',sum:-1}]}]}});if(out.ok)expect(verifyPhaseThreeDeliverable(period,out.value,true)).toMatchObject({ok:true,value:{verdict:'needs_human'}});for(const date of ['2023-02-29','2024-04-31','01/02/2024','0000-01-01'])expect(runPhaseThreeService({...period,inputCsv:`date,n\n${date},1`}).ok).toBe(false);});
  it('retains small cancelling contributions',()=>{const req={...period,inputCsv:'date,n\n2024-01-01,1000000000000\n2024-01-02,0.01\n2024-01-03,-1000000000000'};const out=runPhaseThreeService(req);expect(out).toMatchObject({ok:true,value:{periods:[{totals:[{sum:0.01}]}]}});if(out.ok)expect(verifyPhaseThreeDeliverable(req,out.value,false)).toMatchObject({ok:true,value:{verdict:'pass'}});});
 });
+
+it("rejects a materially altered large total while accepting the computed value", () => {
+ const request: PhaseThreeRequest = {
+  serviceType: "csv_period",
+  inputCsv: "date,n\n2024-01-01,1000000000000",
+  options: { columns: ["n"], dateColumn: "date", period: "month" },
+ };
+ const output = runPhaseThreeService(request);
+ if (!output.ok || output.value.serviceType !== "csv_period") throw new Error("Expected a period report");
+ expect(verifyPhaseThreeDeliverable(request, output.value, false)).toMatchObject({ ok: true, value: { verdict: "pass" } });
+ output.value.periods[0].totals[0].sum += 999;
+ expect(verifyPhaseThreeDeliverable(request, output.value, false)).toMatchObject({ ok: true, value: { verdict: "fail" } });
+});
